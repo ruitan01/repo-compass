@@ -245,9 +245,34 @@ vercel --prod                     # build and deploy, prints the live URL
 
 If you see "GitHub rate limit reached", `GITHUB_TOKEN` is missing or wasn't applied: environment variable changes need a redeploy. "GitHub authentication failed" means the token is invalid or expired.
 
+## Private repositories
+
+**Repo Compass supports public GitHub repositories only.** This is deliberate, and it's enforced on the server: a repository that GitHub reports as private or internal is treated as not found, even if the server's token could read it.
+
+### What users see
+
+Every unavailable repository gets the same message: *GitHub couldn't find a public repository named "owner/name". Check the owner and name. Repo Compass can only open public repositories, so private repositories show this message too.* A 404 can mean a typo, a renamed or deleted repository, or a private one. The app doesn't try to guess which. A private repository also gets this message on purpose, so the app never reveals whether a private repository exists.
+
+### Why it's deferred
+
+Supporting private code safely needs more than a token with more permissions:
+
+- **Authentication per user:** each visitor would sign in with GitHub. Giving the shared server token (`GITHUB_TOKEN`) access to private repositories would let *anyone* using the site read whatever that token can read. That token stays limited to public, read-only access.
+- **Authorization on every request:** each API call and file download has to use the signed-in user's own credentials, so GitHub decides what that user may see. The app must never check access once and then reuse the result for other users.
+- **User-isolated caching:** today's in-memory caches (`src/lib/cache.ts`) are shared by every visitor and keyed only by `owner/repo@commit` (and file path). The file preview's `Cache-Control` header already excludes shared caches. Even so, private data in these caches would leak across users.
+- **Secure session handling:** sign-in state, token storage and refresh, logout and revocation, and protection against cross-site request forgery. None of that exists yet, and it's more than this course project can build and review responsibly.
+
+### A possible future design
+
+1. **GitHub App with user-to-server tokens.** Users sign in through a GitHub App and install it only on the repositories they choose. The app requests the least privilege it needs: read-only *Contents* and *Metadata*, nothing else.
+2. **Tokens stay on the server.** They're kept in an encrypted, `HttpOnly`, `SameSite` session cookie or a server-side session store, never in client JavaScript, URLs or logs. They're refreshed and revoked through GitHub's APIs, and logging out deletes them.
+3. **Every request uses the user's token.** The tree, analysis and file preview endpoints make each GitHub request with the signed-in user's token, so GitHub enforces access on every request.
+4. **Per-user caches.** Private results are either not cached, or cached under keys that include the user (or installation) ID, with short lifetimes. They're always sent with `Cache-Control: private, no-store`, never through a CDN.
+5. **Security review before launch:** a threat model, a review of the session and CSRF protections, rate limits per user, and tests showing that one user can never see another user's private data.
+
 ## Known limitations
 
-- Public repositories only (enforced: a repository GitHub reports as private or internal is treated as not found, even if the server token could read it), and only the default branch.
+- Public repositories only (see [Private repositories](#private-repositories)), and only the default branch.
 - Only TypeScript sources are parsed. JavaScript-only repositories show the file tree with an "unsupported" note. Dynamic `import()`, `require()` calls and workspace packages aren't resolved (see [Module resolution](#module-resolution)).
 - At most 800 files are analyzed per repository (256 KB per file, 12 MB total); larger repositories get a partial analysis, which the UI points out.
 - GitHub truncates recursive trees for very large repositories (e.g. `torvalds/linux`). The UI shows a warning when that happens.

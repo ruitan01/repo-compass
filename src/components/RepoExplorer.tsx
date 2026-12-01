@@ -13,6 +13,7 @@ type State =
   | { status: "error"; code: GitHubErrorCode; message: string };
 
 const EXAMPLES = ["vercel/swr", "sindresorhus/ky", "pmndrs/zustand"];
+const PRIVATE_REPOS_DOCS = "https://github.com/ruitan01/repo-compass#private-repositories";
 
 const ERROR_TITLES: Record<GitHubErrorCode, string> = {
   invalid_input: "That doesn't look like a GitHub repository",
@@ -131,6 +132,12 @@ export function RepoExplorer({ hero }: { hero?: ReactNode }) {
             </button>
           ))}
         </div>
+        <p className="mt-2 text-center text-xs text-slate-500">
+          Public GitHub repositories only.{" "}
+          <a href={PRIVATE_REPOS_DOCS} target="_blank" rel="noreferrer" className="underline decoration-slate-300 underline-offset-2 hover:text-slate-700">
+            Why?
+          </a>
+        </p>
       </form>
 
       <section aria-live="polite" className={`mx-auto w-full max-w-7xl ${compact ? "mt-6" : "mt-10"}`}>
@@ -176,6 +183,16 @@ function ErrorState({ code, message, onRetry }: { code: GitHubErrorCode; message
       <div className="flex-1">
         <p className="font-semibold text-red-900">{ERROR_TITLES[code]}</p>
         <p className="mt-1 text-sm text-red-800">{message}</p>
+        {code === "not_found" && (
+          <a
+            href={PRIVATE_REPOS_DOCS}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1.5 inline-block text-sm font-medium text-red-900 underline underline-offset-2 hover:no-underline"
+          >
+            Why only public repositories?
+          </a>
+        )}
       </div>
       {onRetry && (
         <button

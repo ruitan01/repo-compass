@@ -5,6 +5,15 @@ import { readWithLimit } from "../preview/validate";
 import type { GitHubErrorCode, RepoRef, RepoSummary, RepoTree, TreeEntry } from "./types";
 
 const API_BASE = "https://api.github.com";
+
+/**
+ * The same message for every unavailable repository. A 404 can mean a typo, a
+ * renamed or deleted repository, or a private one; private repositories also
+ * get this message so the app never reveals whether one exists.
+ */
+function notFoundMessage(fullName: string): string {
+  return `GitHub couldn't find a public repository named "${fullName}". Check the owner and name. Repo Compass can only open public repositories, so private repositories show this message too.`;
+}
 const RAW_BASE = "https://raw.githubusercontent.com";
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -66,7 +75,7 @@ async function githubGet(path: string, repo: RepoRef, accept?: string): Promise<
   if (res.status === 404) {
     throw new GitHubError(
       "not_found",
-      `Repository "${fullName}" was not found. Check the spelling — private repositories aren't supported yet.`,
+      notFoundMessage(fullName),
       404,
     );
   }
@@ -117,7 +126,7 @@ export function getRepoSummary(repo: RepoRef): Promise<RepoSummary> {
     if (body.private || (body.visibility && body.visibility !== "public")) {
       throw new GitHubError(
         "not_found",
-        `Repository "${repo.owner}/${repo.name}" was not found. Check the spelling — private repositories aren't supported yet.`,
+        notFoundMessage(`${repo.owner}/${repo.name}`),
         404,
       );
     }
