@@ -239,9 +239,9 @@ function AnalyzedFile({
         <Section title="Imported by" count={importers.length}>
           {importers.length === 0 ? (
             <Empty>
-              {data.stats.overLimit > 0
-                ? "No analyzed file imports this file. Some files weren't analyzed, so there may be importers that aren't shown."
-                : "No file in this repository imports this one. Entry points such as pages, scripts and tests often aren't imported by anything."}
+              {data.stats.overLimit > 0 || data.treeTruncated
+                ? "No incoming imports were detected in the analyzed files. Some files weren't analyzed, so importers may be missing."
+                : "No incoming imports were detected in the analyzed files. Entry points such as pages, scripts and tests often aren't imported by anything."}
             </Empty>
           ) : (
             importers.map((p) => <FileLink key={p} path={p} onNavigate={onNavigate} />)
@@ -345,7 +345,7 @@ function ImportsList({
     <>
       {!hideInternal && <Section title="Imports" count={internal.length}>
         {internal.length === 0 ? (
-          <Empty>This file doesn&apos;t import other files from this repository.</Empty>
+          <Empty>No imports of other repository files were detected in this file.</Empty>
         ) : (
           internal.map((r) => (
             <FileLink

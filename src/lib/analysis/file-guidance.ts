@@ -53,10 +53,8 @@ export function describeFile(path: string, data: ImportAnalysis): FileGuidance {
 
   const importersSentence =
     importers > 0
-      ? `${plural(importers, "TypeScript file")} ${importers === 1 ? "imports" : "import"} it.`
-      : partial
-        ? "No analyzed TypeScript file imports it, though some files weren't analyzed."
-        : "No TypeScript file in this repository imports it, so the graph is empty.";
+      ? `Incoming imports were detected from ${plural(importers, "analyzed file")}.`
+      : `No incoming imports were detected in the analyzed files${partial ? ", and some files weren't analyzed" : ""}.`;
 
   if (status.kind === "analyzed") {
     if (hasGraph) return { ...base, kind: "dependencies", title: "", message: "" };
@@ -65,7 +63,7 @@ export function describeFile(path: string, data: ImportAnalysis): FileGuidance {
       kind: "isolated",
       title: "No dependencies detected",
       message:
-        "Repo Compass analyzed this file: it doesn't import other files from this repository, and no analyzed file imports it." +
+        "Repo Compass analyzed this file but detected no imports of other repository files, and no incoming imports in the analyzed files." +
         (partial ? " Some files weren't analyzed, so an importer could be missing." : ""),
     };
   }
@@ -99,7 +97,7 @@ export function describeFile(path: string, data: ImportAnalysis): FileGuidance {
   return { ...base, kind: "not_analyzed", title, message: `${reason} ${importersSentence}` };
 }
 
-const GENERIC_REASON = "Repo Compass reads imports from TypeScript files only, so this file has no imports of its own here.";
+const GENERIC_REASON = "Repo Compass reads imports from TypeScript files only, so this file's own imports aren't tracked.";
 
 const CATEGORY_REASONS: Record<FileCategory, string> = {
   source: GENERIC_REASON,
@@ -164,7 +162,7 @@ export function suggestNextFiles(
     const parts = [prefix];
     if (d.importers > 0) parts.push(`imported by ${d.importers}`);
     if (d.imports > 0) parts.push(`imports ${d.imports}`);
-    const text = parts.filter(Boolean).join(" · ") || "no repository imports";
+    const text = parts.filter(Boolean).join(" · ") || "no repository imports detected";
     return text[0].toUpperCase() + text.slice(1);
   };
 

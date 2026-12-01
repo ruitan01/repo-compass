@@ -60,7 +60,7 @@ test("an analyzed file with no repository imports is 'no dependencies detected',
   const g = describeFile("src/lonely.ts", analysis());
   assert.equal(g.kind, "isolated");
   assert.equal(g.title, "No dependencies detected");
-  assert.match(g.message, /analyzed this file/);
+  assert.match(g.message, /detected no imports of other repository files/);
   assert.equal(g.hasGraph, false);
   // A partial analysis says an importer could be missing.
   assert.match(describeFile("src/lonely.ts", analysis({ treeTruncated: true })).message, /could be missing/);
@@ -71,7 +71,9 @@ test("documentation explains why the graph is empty", () => {
   assert.equal(g.kind, "not_analyzed");
   assert.equal(g.title, "Documentation file");
   assert.match(g.message, /doesn't track imports/);
-  assert.match(g.message, /No TypeScript file in this repository imports it/);
+  assert.match(g.message, /No incoming imports were detected in the analyzed files\./);
+  // Never claims that nothing in the whole repository imports the file.
+  assert.doesNotMatch(g.message, /in this repository imports|No file in/);
   assert.equal(g.hasGraph, false);
 });
 
@@ -85,7 +87,7 @@ test("config, JavaScript and non-code files get their own explanation", () => {
   const css = describeFile("src/styles.css", analysis());
   assert.equal(css.kind, "not_analyzed");
   assert.equal(css.hasGraph, true);
-  assert.match(css.message, /1 TypeScript file imports it/);
+  assert.match(css.message, /Incoming imports were detected from 1 analyzed file\./);
 });
 
 test("skipped and over-limit sources say they weren't analyzed", () => {
@@ -94,7 +96,7 @@ test("skipped and over-limit sources say they weren't analyzed", () => {
   assert.match(huge.message, /256 KB/);
   const later = describeFile("src/later.ts", analysis({ stats: { ...analysis().stats, overLimit: 3 } }));
   assert.equal(later.title, "Not analyzed: analysis limit reached");
-  assert.match(later.message, /some files weren't analyzed/);
+  assert.match(later.message, /No incoming imports were detected in the analyzed files, and some files weren't analyzed\./);
 });
 
 test("unsupported repositories explain that there's no dependency graph", () => {
