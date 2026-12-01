@@ -35,14 +35,15 @@ Part of issue #10 (v2 release). Review date: 2026-12-01. Version reviewed: `main
 | 8 | Preview | Reopening a file briefly showed the previous result (including an earlier error) before reloading. | Low | **Fixed** (`2dbcbde`): each opening is a new request and starts with "Loading file…". |
 | 9 | Preview | Scrolling to the end of the code could carry on scrolling the page behind the dialog. | Low | **Fixed** (`2dbcbde`): `overscroll-contain`. |
 | 10 | Preview | "Preview file" was offered for binary assets (e.g. `favicon.ico`) where it could only say "can't be shown as text". | Low | **Fixed** (`2dbcbde`): hidden for known binary formats; the server still rejects them. |
-| 11 | Landing | An invalid URL submitted while a repository was loading seemed to be replaced by the earlier load. | — | **Not a bug.** The submit button and examples are disabled while a load is in progress, so the second submission never happened. With an idle form, the invalid-URL error shows correctly at both widths. No change made. |
-| 12 | Graph (found in the agent-assisted walkthrough) | Large graphs hid one or both sides on first view; on phones no neighbor names were visible. | High | **Fixed** (`c1f572a`); see `docs/V2_USABILITY_WALKTHROUGH.md`. |
-| 13 | File tree (walkthrough) | "Select a file to see its imports" stayed visible after a file was selected (below 1280 px). | Low | **Fixed** (`4917321`). |
+| 11 | Graph (found in the agent-assisted walkthrough) | Large graphs hid one or both sides on first view; on phones no neighbor names were visible. | High | **Fixed** (`c1f572a`); see `docs/V2_USABILITY_WALKTHROUGH.md`. |
+| 12 | File tree (walkthrough) | "Select a file to see its imports" stayed visible after a file was selected (below 1280 px). | Low | **Fixed** (`4917321`). |
+
+> **Correction (2026-12-01, final security pass):** an earlier version of this table listed a non-issue as finding 11 (an invalid URL submitted during a load "seemed to be replaced"). It was not a bug, and the same behavior is already covered under "Loading / errors" below, so it was moved there and the last two rows were renumbered (old 12 → 11, old 13 → 12). There are 12 findings; 12 are fixed.
 
 ### Checked and found acceptable
 
 - **Landing:** the form is above the fold at both widths. No horizontal scroll at 390px. The "Public GitHub repositories only. Why?" note (#9) is quiet and readable.
-- **Loading / errors:** the loading state names the repository, and the button changes to "Exploring…" and is disabled. Invalid URL, not found (with the "Why only public repositories?" link) and rate limit (with the reset time) messages are specific, and each offers a retry where it makes sense.
+- **Loading / errors:** the loading state names the repository, and the button changes to "Exploring…" and is disabled. (An invalid URL submitted during a load looked at first as if it was replaced by the earlier load; in fact the disabled button and examples meant the second submission never happened.) Invalid URL, not found (with the "Why only public repositories?" link) and rate limit (with the reset time) messages are specific, and each offers a retry where it makes sense.
 - **Workspace at 1440px:** after loading, the compact header puts the workspace about 240px from the top. Tree, graph and panel columns line up (≈585px). "Where to start" lists 5 items with reasons.
 - **Empty states:** documentation and binary files explain why the graph is empty, using the "detected in the analyzed files" wording. The graph card's text doesn't overflow at either width.
 - **File preview:** full screen at 390px (32px close button, 24px toolbar buttons); a centered 1152 × 832 panel at 1440px. Long lines scroll inside the code area only. Escape and the close button work, and focus returns to the opener. Raw HTML in files stays literal text.
@@ -60,4 +61,4 @@ Part of issue #10 (v2 release). Review date: 2026-12-01. Version reviewed: `main
 
 - A visual pass with fresh screenshots at 390px and 1440px, since screenshot capture failed in this session.
 - Real usability testing with at least two people, using the tasks in `docs/v2-issues/10-final-review.md`.
-- The final, independent security review, planned for a fresh session after user testing.
+- ~~The final, independent security review~~: done in a fresh session; see [`SECURITY_PASS.md`](../SECURITY_PASS.md).
