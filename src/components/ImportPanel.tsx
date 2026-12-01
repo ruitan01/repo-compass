@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { isAnalyzableSource } from "@/lib/analysis/sources";
+import { fileStatus } from "@/lib/analysis/file-kind";
 import type { AliasConfigSummary, ImportAnalysis, ImportRef } from "@/lib/analysis/types";
 import type { GitHubErrorCode } from "@/lib/github/types";
 import { formatBytes } from "./FileTree";
@@ -328,10 +328,12 @@ function ImportsList({
 }
 
 function notAnalyzedReason(data: ImportAnalysis, path: string): string {
-  const reason = data.skipped[path];
-  if (reason === "too_large") return `Not analyzed: this file is larger than the ${formatBytes(data.limits.maxFileBytes)} limit.`;
-  if (reason === "fetch_failed") return "Not analyzed: the file couldn't be downloaded from GitHub.";
-  if (isAnalyzableSource(path)) {
+  const status = fileStatus(path, data);
+  if (status.kind === "skipped" && status.reason === "too_large") {
+    return `Not analyzed: this file is larger than the ${formatBytes(data.limits.maxFileBytes)} limit.`;
+  }
+  if (status.kind === "skipped") return "Not analyzed: the file couldn't be downloaded from GitHub.";
+  if (status.kind === "over_limit") {
     return `Not analyzed: this repository has more TypeScript files than the ${data.limits.maxFiles.toLocaleString()}-file analysis limit.`;
   }
   return "Imports are only extracted from TypeScript source files (.ts, .tsx, .mts, .cts). Other files can still be imported by them.";
