@@ -2,6 +2,7 @@
 
 import { useMemo, type ReactNode } from "react";
 import { describeFile, recommendStartingPoints, suggestNextFiles, type FileGuidance, type StartingPoint } from "@/lib/analysis/file-guidance";
+import { isBinaryPath } from "@/lib/preview/validate";
 import type { AliasConfigSummary, ImportAnalysis, ImportRef } from "@/lib/analysis/types";
 import type { GitHubErrorCode } from "@/lib/github/types";
 import { EXPLAIN, ExplainButton, ExplainText, useExplain } from "./Explain";
@@ -236,9 +237,15 @@ function FileDetails({
             <ArrowLeftIcon width={13} height={13} /> Back
           </button>
           <div className="flex items-center gap-2.5">
-            <button type="button" onClick={() => onPreview(path)} className="inline-flex min-h-6 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50">
-              Preview file
-            </button>
+            {!isBinaryPath(path) && (
+              <button
+                type="button"
+                onClick={() => onPreview(path)}
+                className="inline-flex min-h-6 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+              >
+                Preview file
+              </button>
+            )}
             <a
               href={`${blobBase}/${encodePath(path)}`}
               target="_blank"
@@ -316,7 +323,7 @@ function AnalyzedFile({
 
   return (
     <>
-      <StatusCard guidance={guidance} fileUrl={fileUrl} onPreview={() => onPreview(path)} />
+      <StatusCard guidance={guidance} fileUrl={fileUrl} onPreview={isBinaryPath(path) ? undefined : () => onPreview(path)} />
       {/* Packages and unresolved imports are still useful for an isolated file. */}
       {guidance.kind === "isolated" && refs && <ImportsList refs={refs} lineUrl={lineUrl} onNavigate={onNavigate} hideInternal />}
       {importers.length > 0 && (
@@ -332,7 +339,7 @@ function AnalyzedFile({
 }
 
 /** Explains why a file has no (or only partial) dependency data. */
-function StatusCard({ guidance, fileUrl, onPreview }: { guidance: FileGuidance; fileUrl: string; onPreview: () => void }) {
+function StatusCard({ guidance, fileUrl, onPreview }: { guidance: FileGuidance; fileUrl: string; onPreview?: () => void }) {
   return (
     <div role="status" className="rounded-lg border border-slate-200 bg-white px-3.5 py-3">
       {guidance.title !== guidance.label && (
@@ -341,9 +348,11 @@ function StatusCard({ guidance, fileUrl, onPreview }: { guidance: FileGuidance; 
       <p className="text-sm font-semibold text-slate-900">{guidance.title}</p>
       <p className="mt-1 text-sm text-slate-600">{guidance.message}</p>
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        <button type="button" onClick={onPreview} className="text-sm font-medium text-indigo-700 hover:underline">
-          Preview file
-        </button>
+        {onPreview && (
+          <button type="button" onClick={onPreview} className="text-sm font-medium text-indigo-700 hover:underline">
+            Preview file
+          </button>
+        )}
         {guidance.kind === "not_analyzed" && (
           <a
             href={fileUrl}

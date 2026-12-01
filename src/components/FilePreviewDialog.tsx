@@ -35,7 +35,13 @@ export function FilePreviewDialog({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const state = usePreview(repo, commit, path);
+  // Bumped on every close and retry, so each opening starts a fresh request.
+  const [attempt, setAttempt] = useState(0);
+  const state = usePreview(repo, commit, path, attempt);
+  const close = () => {
+    setAttempt((n) => n + 1);
+    onClose();
+  };
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -53,15 +59,15 @@ export function FilePreviewDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby="file-preview-title"
-      onClose={onClose}
+      onClose={() => path && close()}
       onCancel={(e) => {
         // Escape: let React state drive closing so it stays in sync.
         e.preventDefault();
-        onClose();
+        close();
       }}
       onClick={(e) => {
         // A click on the backdrop (outside the panel) closes the dialog.
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) close();
       }}
       className="m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-slate-900/40 backdrop:backdrop-blur-[2px] sm:m-auto sm:h-[min(52rem,calc(100dvh-4rem))] sm:w-[min(72rem,calc(100vw-4rem))]"
     >
@@ -78,7 +84,7 @@ export function FilePreviewDialog({
             <button
               ref={closeRef}
               type="button"
-              onClick={onClose}
+              onClick={close}
               aria-label="Close preview"
               className="-mr-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
             >
@@ -86,8 +92,8 @@ export function FilePreviewDialog({
             </button>
           </header>
           <Toolbar state={state} githubUrl={githubUrl(path)} />
-          <div className="min-h-0 flex-1 overflow-auto bg-slate-50/50">
-            <Body state={state} githubUrl={githubUrl(path)} />
+          <div className="min-h-0 flex-1 overflow-auto overscroll-contain bg-slate-50/50">
+            <Body state={state} githubUrl={githubUrl(path)} onRetry={() => setAttempt((n) => n + 1)} />
           </div>
         </div>
       )}
@@ -96,10 +102,10 @@ export function FilePreviewDialog({
 }
 
 /** Fetch the preview while `path` is set. Stale responses are ignored. */
-function usePreview(repo: string, commit: string, path: string | null): PreviewState {
+function usePreview(repo: string, commit: string, path: string | null, attempt: number): PreviewState {
   const [result, setResult] = useState<{ key: string; state: PreviewState } | null>(null);
   const guard = useMemo(() => latestRequest(), []);
-  const key = path ? `${repo}@${commit}:${path}` : null;
+  const key = path ? `${repo}@${commit}:${path}#${attempt}` : null;
 
   useEffect(() => {
     if (!path || !key) {
@@ -170,7 +176,7 @@ function Toolbar({ state, githubUrl }: { state: PreviewState; githubUrl: string 
   );
 }
 
-function Body({ state, githubUrl }: { state: PreviewState; githubUrl: string }) {
+function Body({ state, githubUrl, onRetry }: { state: PreviewState; githubUrl: string; onRetry: () => void }) {
   if (state.status === "loading") {
     return (
       <div role="status" className="flex items-center gap-2.5 px-5 py-6 text-sm text-slate-600">
@@ -179,7 +185,11 @@ function Body({ state, githubUrl }: { state: PreviewState; githubUrl: string }) 
     );
   }
   if (state.status === "error") {
-    return <Message tone="error" title="Couldn't load this file" githubUrl={githubUrl}>{state.message}</Message>;
+    return (
+      <Message tone="error" title="Couldn't load this file" githubUrl={githubUrl} onRetry={onRetry}>
+        {state.message}
+      </Message>
+    );
   }
   const { data } = state;
   if (data.status === "too_large") {
@@ -225,11 +235,13 @@ function Message({
   title,
   tone = "neutral",
   githubUrl,
+  onRetry,
   children,
 }: {
   title: string;
   tone?: "neutral" | "error";
   githubUrl: string;
+  onRetry?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -238,9 +250,20 @@ function Message({
       <div className="text-sm">
         <p className={`font-semibold ${tone === "error" ? "text-red-900" : "text-slate-900"}`}>{title}</p>
         <p className={`mt-1 ${tone === "error" ? "text-red-800" : "text-slate-600"}`}>{children}</p>
-        <a href={githubUrl} target="_blank" rel="noreferrer" className="mt-2.5 inline-flex items-center gap-1 font-medium text-indigo-700 hover:underline">
-          Open on GitHub <ExternalIcon width={12} height={12} />
-        </a>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Try again
+            </button>
+          )}
+          <a href={githubUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-indigo-700 hover:underline">
+            Open on GitHub <ExternalIcon width={12} height={12} />
+          </a>
+        </div>
       </div>
     </div>
   );

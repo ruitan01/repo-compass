@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { describeFile, recommendStartingPoints, suggestNextFiles, type FileGuidance, type Suggestion } from "@/lib/analysis/file-guidance";
 import type { ImportAnalysis } from "@/lib/analysis/types";
+import { isBinaryPath } from "@/lib/preview/validate";
 import {
   clampZoom,
   collectNeighbors,
@@ -111,13 +112,15 @@ function FileFocusCard({
       </div>
       <p className="mt-4 text-sm font-medium text-slate-800">{guidance.title}</p>
       <p className="mt-1 max-w-md text-sm text-slate-500 text-pretty">{guidance.message}</p>
-      <button
-        type="button"
-        onClick={() => onPreview(path)}
-        className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50"
-      >
-        Preview file
-      </button>
+      {!isBinaryPath(path) && (
+        <button
+          type="button"
+          onClick={() => onPreview(path)}
+          className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50"
+        >
+          Preview file
+        </button>
+      )}
       <SuggestionChips title="Where to go next" suggestions={suggestions} onNavigate={onNavigate} />
     </div>
   );
