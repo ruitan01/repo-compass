@@ -1,4 +1,5 @@
 import { GitHubError, getRepoTree, parseRepoInput, type RepoTreeResponse } from "@/lib/github";
+import { describeError } from "@/lib/log";
 
 /**
  * GET /api/repo/tree?repo=<github url or owner/name>
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
     if (err instanceof GitHubError) {
       return json({ ok: false, error: { code: err.code, message: err.message } }, err.status);
     }
-    console.error("Unexpected error fetching repo tree", err);
+    console.error("Unexpected error fetching repo tree:", describeError(err));
     return json(
       { ok: false, error: { code: "upstream_error", message: "Something went wrong while fetching the repository." } },
       500,
@@ -37,5 +38,5 @@ export async function GET(request: Request) {
 }
 
 function json(body: RepoTreeResponse, status: number) {
-  return Response.json(body, { status });
+  return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }

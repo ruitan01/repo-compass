@@ -1,12 +1,12 @@
 import "server-only";
 
-import { HOUR, PromiseCache } from "../cache";
-import { getFileText, getTreeAtCommit } from "../github";
+import { ConcurrencyLimit, HOUR, PromiseCache } from "../cache.ts";
+import { GitHubError, getFileText, getRepoSummary, getTreeAtCommit } from "../github/index.ts";
 import type { RepoRef } from "../github/types";
-import { buildImportGraph } from "./imports";
-import { readPackageEntries } from "./package-entries";
-import { isAnalyzableSource, sourcePriority } from "./sources";
-import { createModuleResolver, findNearestConfig, isConfigFile, parseTsconfig, resolveConfigReference, type RawTsconfig } from "./tsconfig";
+import { buildImportGraph } from "./imports.ts";
+import { readPackageEntries } from "./package-entries.ts";
+import { isAnalyzableSource, sourcePriority } from "./sources.ts";
+import { createModuleResolver, findNearestConfig, isConfigFile, parseTsconfig, resolveConfigReference, type RawTsconfig } from "./tsconfig.ts";
 import type { AliasConfigSummary, AnalysisLimits, ImportAnalysis, SkipReason } from "./types";
 
 export const LIMITS: AnalysisLimits = {
@@ -21,13 +21,38 @@ const MAX_CONFIG_BYTES = 64 * 1024;
 const MAX_ALIAS_CONFIGS_SHOWN = 20;
 const MAX_PACKAGE_JSON_BYTES = 256 * 1024;
 
-// Results are addressed by commit SHA, so they never go stale.
+// Results are addressed by commit SHA, so their content never goes stale.
+// Visibility can change, so it is checked before every cache lookup.
 const analysisCache = new PromiseCache<ImportAnalysis>(30);
 
-/** Analyze relative imports of a repository at a specific commit. Cached per commit. */
-export function analyzeRepoImports(repo: RepoRef, commit: string): Promise<ImportAnalysis> {
+/**
+ * Uncached analyses that may run at once in this server process. Each can
+ * download hundreds of files; beyond the cap a request fails fast with
+ * "busy" rather than queueing. Cached results are not limited.
+ */
+export const MAX_CONCURRENT_ANALYSES = 4;
+const analysisSlots = new ConcurrencyLimit(MAX_CONCURRENT_ANALYSES);
+
+/**
+ * Analyze relative imports of a public repository at a specific commit.
+ * Throws not_found for missing, private and internal repositories, even when
+ * a result for this commit is already cached. Cached per commit.
+ */
+export async function analyzeRepoImports(repo: RepoRef, commit: string): Promise<ImportAnalysis> {
+  await getRepoSummary(repo);
   const key = `${repo.owner}/${repo.name}@${commit}`.toLowerCase();
-  return analysisCache.getOrCreate(key, 12 * HOUR, () => runAnalysis(repo, commit));
+  return analysisCache.getOrCreate(key, 12 * HOUR, () =>
+    analysisSlots.run(
+      () => runAnalysis(repo, commit),
+      () => {
+        throw new GitHubError(
+          "busy",
+          "Repo Compass is analyzing several other repositories right now. Please try again in a minute.",
+          503,
+        );
+      },
+    ),
+  );
 }
 
 async function runAnalysis(repo: RepoRef, commit: string): Promise<ImportAnalysis> {
@@ -42,7 +67,7 @@ async function runAnalysis(repo: RepoRef, commit: string): Promise<ImportAnalysi
 
   // Root package.json entry points, for "Where to start". One raw download, no API call.
   const pkg = files.find((f) => f.path === "package.json");
-  const pkgText = pkg && (pkg.size ?? 0) <= MAX_PACKAGE_JSON_BYTES ? await getFileText(repo, commit, pkg.path) : null;
+  const pkgText = pkg && (pkg.size ?? 0) <= MAX_PACKAGE_JSON_BYTES ? await getFileText(repo, commit, pkg.path, MAX_PACKAGE_JSON_BYTES) : null;
   const packageEntries = pkgText ? readPackageEntries(pkgText) : [];
 
   const base = {
@@ -98,7 +123,7 @@ async function runAnalysis(repo: RepoRef, commit: string): Promise<ImportAnalysi
 
   const sizes = new Map(files.map((f) => [f.path, f.size ?? 0]));
   const [texts, configs] = await Promise.all([
-    mapWithConcurrency(selected, FETCH_CONCURRENCY, (path) => getFileText(repo, commit, path)),
+    mapWithConcurrency(selected, FETCH_CONCURRENCY, (path) => getFileText(repo, commit, path, LIMITS.maxFileBytes)),
     loadConfigs(repo, commit, selected, allPaths, sizes),
   ]);
   const fetched: Array<{ path: string; text: string }> = [];
@@ -161,7 +186,7 @@ async function loadConfigs(
   while (queue.length > 0) {
     const batch = queue;
     queue = [];
-    const texts = await mapWithConcurrency(batch, FETCH_CONCURRENCY, (path) => getFileText(repo, commit, path));
+    const texts = await mapWithConcurrency(batch, FETCH_CONCURRENCY, (path) => getFileText(repo, commit, path, MAX_CONFIG_BYTES));
     batch.forEach((path, i) => {
       const text = texts[i];
       const parsed = text === null ? null : parseTsconfig(path, text);

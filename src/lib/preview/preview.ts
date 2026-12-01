@@ -1,13 +1,14 @@
 import "server-only";
 
-import { HOUR, PromiseCache } from "../cache";
-import { GitHubError, getFileBytes, getRepoSummary, getTreeAtCommit } from "../github";
+import { HOUR, PromiseCache } from "../cache.ts";
+import { GitHubError, getFileBytes, getRepoSummary, getTreeAtCommit } from "../github/index.ts";
 import type { RepoRef } from "../github/types";
 import type { FilePreview } from "./types";
-import { decodeText, isBinaryPath, isSafeRepoPath, PREVIEW_MAX_BYTES } from "./validate";
+import { decodeText, isBinaryPath, isSafeRepoPath, PREVIEW_MAX_BYTES } from "./validate.ts";
 
 // Content is addressed by commit SHA, so it never changes. Failures are never
-// cached (PromiseCache drops rejected promises). 40 × 256 KiB ≈ 10 MB at most.
+// cached (PromiseCache drops rejected promises). 40 × 256 KiB of text (about
+// 20 MB as JavaScript strings) at most.
 const previewCache = new PromiseCache<FilePreview>(40);
 
 /**
@@ -15,17 +16,19 @@ const previewCache = new PromiseCache<FilePreview>(40);
  * be a file in the repository's own tree at that commit; the client's view of
  * the tree is never trusted.
  */
-export function getFilePreview(repo: RepoRef, commit: string, path: string): Promise<FilePreview> {
+export async function getFilePreview(repo: RepoRef, commit: string, path: string): Promise<FilePreview> {
   if (!/^[0-9a-f]{40}$/.test(commit) || !isSafeRepoPath(path)) {
-    return Promise.reject(new GitHubError("invalid_input", "Invalid commit or file path.", 400));
+    throw new GitHubError("invalid_input", "Invalid commit or file path.", 400);
   }
-  const key = `${repo.owner}/${repo.name}@${commit}:${path}`.toLowerCase();
+  // The public-only gate runs before the cache lookup, so a cached preview is
+  // never returned for a repository that has since become private or internal.
+  await getRepoSummary(repo);
+  // GitHub owner and repository names are case-insensitive; file paths are not.
+  const key = `${repo.owner}/${repo.name}`.toLowerCase() + `@${commit}:${path}`;
   return previewCache.getOrCreate(key, 6 * HOUR, () => loadPreview(repo, commit, path));
 }
 
 async function loadPreview(repo: RepoRef, commit: string, path: string): Promise<FilePreview> {
-  // Throws not_found for missing or private repositories.
-  await getRepoSummary(repo);
   // Throws for a commit that isn't in this repository.
   const tree = await getTreeAtCommit(repo, commit);
   const entry = tree.entries.find((e) => e.path === path);

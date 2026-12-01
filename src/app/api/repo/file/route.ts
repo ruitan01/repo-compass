@@ -1,6 +1,7 @@
 import { GitHubError } from "@/lib/github";
 import { getFilePreview } from "@/lib/preview/preview";
 import type { FilePreviewResponse } from "@/lib/preview/types";
+import { describeError } from "@/lib/log";
 import { parsePreviewParams } from "@/lib/preview/validate";
 
 /**
@@ -14,15 +15,16 @@ export async function GET(request: Request) {
 
   try {
     const data = await getFilePreview(parsed.repo, parsed.commit, parsed.path);
-    // Commit-addressed public content never changes; let the browser keep it
-    // (but not shared caches, in case a repository later becomes private).
-    return json({ ok: true, data }, 200, "private, max-age=3600, immutable");
+    // Commit-addressed content never changes, but a repository can become
+    // private: the browser may keep it only as long as the server's 5-minute
+    // visibility check, and shared caches may not keep it at all.
+    return json({ ok: true, data }, 200, "private, max-age=300");
   } catch (err) {
     if (err instanceof GitHubError) {
       return json({ ok: false, error: { code: err.code, message: err.message } }, err.status);
     }
     // Log only the error's name and message: never request headers or tokens.
-    console.error("Unexpected error previewing a file:", err instanceof Error ? `${err.name}: ${err.message}` : "unknown error");
+    console.error("Unexpected error previewing a file:", describeError(err));
     return json({ ok: false, error: { code: "upstream_error", message: "Something went wrong while loading this file." } }, 500);
   }
 }

@@ -1,6 +1,7 @@
 import { analyzeRepoImports } from "@/lib/analysis/analyze";
 import type { ImportAnalysisResponse } from "@/lib/analysis/types";
 import { GitHubError, getRepoTree, parseRepoInput } from "@/lib/github";
+import { describeError } from "@/lib/log";
 
 const SHA_RE = /^[0-9a-f]{40}$/i;
 
@@ -11,7 +12,8 @@ export const maxDuration = 60;
  * GET /api/repo/imports?repo=<owner/name or URL>[&commit=<sha>]
  * Static import analysis of a repository's TypeScript files. Pass the commit
  * returned by /api/repo/tree so the analysis matches the tree being shown;
- * without it, the default branch head is used.
+ * without it, the default branch head is used. Either way, analyzeRepoImports
+ * refuses private and internal repositories before using any cached result.
  */
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -42,7 +44,7 @@ export async function GET(request: Request) {
     if (err instanceof GitHubError) {
       return json({ ok: false, error: { code: err.code, message: err.message } }, err.status);
     }
-    console.error("Unexpected error analyzing imports", err);
+    console.error("Unexpected error analyzing imports:", describeError(err));
     return json(
       { ok: false, error: { code: "upstream_error", message: "Something went wrong while analyzing imports." } },
       500,
@@ -51,5 +53,5 @@ export async function GET(request: Request) {
 }
 
 function json(body: ImportAnalysisResponse, status: number) {
-  return Response.json(body, { status });
+  return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }

@@ -45,7 +45,9 @@ export type GitHubErrorCode =
   | "rate_limited"
   | "unauthorized"
   | "upstream_error"
-  | "network_error";
+  | "network_error"
+  /** This server is at its limit for expensive work; try again shortly. */
+  | "busy";
 
 /** JSON shape returned by /api/repo/tree. */
 export type RepoTreeResponse =

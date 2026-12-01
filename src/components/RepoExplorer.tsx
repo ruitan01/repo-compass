@@ -22,6 +22,7 @@ const ERROR_TITLES: Record<GitHubErrorCode, string> = {
   unauthorized: "GitHub authentication failed",
   upstream_error: "GitHub returned an error",
   network_error: "Couldn't reach GitHub",
+  busy: "Repo Compass is busy",
 };
 
 /**

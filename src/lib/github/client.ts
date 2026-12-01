@@ -1,7 +1,7 @@
 import "server-only";
 
-import { HOUR, MINUTE, PromiseCache } from "../cache";
-import { readWithLimit } from "../preview/validate";
+import { ExpiringMap, HOUR, MINUTE, PromiseCache } from "../cache.ts";
+import { readWithLimit } from "../preview/validate.ts";
 import type { GitHubErrorCode, RepoRef, RepoSummary, RepoTree, TreeEntry } from "./types";
 
 const API_BASE = "https://api.github.com";
@@ -18,14 +18,15 @@ const RAW_BASE = "https://raw.githubusercontent.com";
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export class GitHubError extends Error {
-  constructor(
-    public readonly code: GitHubErrorCode,
-    message: string,
-    /** HTTP status to return to our own client. */
-    public readonly status: number,
-  ) {
+  readonly code: GitHubErrorCode;
+  /** HTTP status to return to our own client. */
+  readonly status: number;
+
+  constructor(code: GitHubErrorCode, message: string, status: number) {
     super(message);
     this.name = "GitHubError";
+    this.code = code;
+    this.status = status;
   }
 }
 
@@ -34,6 +35,30 @@ export class GitHubError extends Error {
 const summaryCache = new PromiseCache<RepoSummary>(200);
 const headCache = new PromiseCache<string | null>(200);
 const treeCache = new PromiseCache<Omit<RepoTree, "repo" | "ref">>(30);
+
+// Availability safeguards. All of these live in this server process only:
+// they are not a global rate limit across serverless instances.
+//
+// "Not found" answers (missing, private or internal repositories, and commits
+// that aren't in a repository) are remembered briefly, so repeating the same
+// bad request doesn't spend GitHub API quota each time.
+const NOT_FOUND_TTL = 2 * MINUTE;
+const notFoundCache = new ExpiringMap<GitHubError>(500);
+// Once GitHub reports the rate limit as exhausted, stop calling it until the
+// reported reset time (at most 15 minutes ahead).
+const MAX_RATE_LIMIT_PAUSE = 15 * MINUTE;
+let rateLimited: { until: number; error: GitHubError } | null = null;
+
+/** Run a lookup, remembering a not_found failure for NOT_FOUND_TTL. */
+function withNotFoundCache<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const known = notFoundCache.get(key);
+  if (known) return Promise.reject(known);
+  const result = load();
+  result.catch((err) => {
+    if (err instanceof GitHubError && err.code === "not_found") notFoundCache.set(key, err, NOT_FOUND_TTL);
+  });
+  return result;
+}
 
 function headers(accept = "application/vnd.github+json"): HeadersInit {
   const h: Record<string, string> = {
@@ -65,6 +90,10 @@ async function send(url: string, init: RequestInit): Promise<Response> {
  * Returns `null` for HTTP 409, which GitHub uses for "Git Repository is empty".
  */
 async function githubGet(path: string, repo: RepoRef, accept?: string): Promise<Response | null> {
+  if (rateLimited) {
+    if (Date.now() < rateLimited.until) throw rateLimited.error;
+    rateLimited = null;
+  }
   const res = await send(`${API_BASE}${path}`, { headers: headers(accept) });
   if (res.ok) return res;
   if (res.status === 409) return null;
@@ -84,7 +113,11 @@ async function githubGet(path: string, repo: RepoRef, accept?: string): Promise<
     const when = Number.isFinite(reset) && reset > 0
       ? ` Try again after ${new Date(reset * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZoneName: "short" })}.`
       : " Try again later.";
-    throw new GitHubError("rate_limited", `GitHub API rate limit reached.${when}`, 429);
+    const error = new GitHubError("rate_limited", `GitHub API rate limit reached.${when}`, 429);
+    const now = Date.now();
+    const until = Number.isFinite(reset) && reset * 1000 > now ? reset * 1000 : now + MINUTE;
+    rateLimited = { until: Math.min(until, now + MAX_RATE_LIMIT_PAUSE), error };
+    throw error;
   }
   if (res.status === 422) {
     // GitHub's answer for a commit SHA that doesn't exist in this repository.
@@ -117,8 +150,14 @@ interface GitHubTreeResponse {
   tree: Array<{ path: string; type: "blob" | "tree" | "commit"; size?: number }>;
 }
 
+/**
+ * Repository metadata, and the public-only gate: throws not_found for missing,
+ * private and internal repositories. Every route calls this before returning
+ * any repository data, cached or not, so a repository that becomes private is
+ * refused within the metadata TTL (5 minutes).
+ */
 export function getRepoSummary(repo: RepoRef): Promise<RepoSummary> {
-  return summaryCache.getOrCreate(cacheKey(repo), 5 * MINUTE, async () => {
+  return withNotFoundCache(`repo:${cacheKey(repo)}`, () => summaryCache.getOrCreate(cacheKey(repo), 5 * MINUTE, async () => {
     const res = await githubGet(repoPath(repo), repo);
     if (!res) throw new GitHubError("upstream_error", "GitHub returned an unexpected response.", 502);
     const body = (await res.json()) as GitHubRepoResponse;
@@ -139,7 +178,7 @@ export function getRepoSummary(repo: RepoRef): Promise<RepoSummary> {
       defaultBranch: body.default_branch,
       stars: body.stargazers_count,
     };
-  });
+  }));
 }
 
 /** Resolve a branch to its current commit SHA, or null if the repository is empty. */
@@ -155,7 +194,8 @@ const TYPE_MAP = { blob: "file", tree: "dir", commit: "submodule" } as const;
 
 /** Fetch the recursive file tree at a specific commit. Cached by commit SHA. */
 export function getTreeAtCommit(repo: RepoRef, commit: string): Promise<Omit<RepoTree, "repo" | "ref">> {
-  return treeCache.getOrCreate(`${cacheKey(repo)}@${commit}`, 6 * HOUR, async () => {
+  const key = `${cacheKey(repo)}@${commit}`;
+  return withNotFoundCache(`tree:${key}`, () => treeCache.getOrCreate(key, 6 * HOUR, async () => {
     const res = await githubGet(`${repoPath(repo)}/git/trees/${commit}?recursive=1`, repo);
     if (!res) return { commit, entries: [], truncated: false };
     const body = (await res.json()) as GitHubTreeResponse;
@@ -165,7 +205,7 @@ export function getTreeAtCommit(repo: RepoRef, commit: string): Promise<Omit<Rep
       ...(item.type === "blob" && item.size !== undefined ? { size: item.size } : {}),
     }));
     return { commit, entries, truncated: body.truncated };
-  });
+  }));
 }
 
 /**
@@ -183,17 +223,14 @@ export async function getRepoTree(repo: RepoRef): Promise<RepoTree> {
 
 /**
  * Fetch a file's text at a commit from raw.githubusercontent.com. This does
- * not count against the REST API rate limit. Returns null on any failure so
- * callers can skip the file.
+ * not count against the REST API rate limit. Reads at most `maxBytes` and
+ * refuses redirects (see getFileBytes). Returns null on any failure, or if
+ * the file is larger than `maxBytes`, so callers can skip the file.
  */
-export async function getFileText(repo: RepoRef, commit: string, path: string): Promise<string | null> {
-  const url = rawUrl(repo, commit, path);
+export async function getFileText(repo: RepoRef, commit: string, path: string, maxBytes: number): Promise<string | null> {
   try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": "repo-compass" },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    return res.ok ? await res.text() : null;
+    const read = await getFileBytes(repo, commit, path, maxBytes);
+    return read.ok ? new TextDecoder().decode(read.bytes) : null;
   } catch {
     return null;
   }
