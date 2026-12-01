@@ -73,7 +73,11 @@ export function FileTree({
   return (
     <div className="flex min-h-0 flex-col">
       <div className="flex items-center justify-between gap-1 border-b border-slate-200 px-3 py-2 text-xs">
-        <span className="pl-1 text-slate-500"><span className="xl:hidden">Select a file to see its imports</span><span className="hidden font-medium text-slate-700 xl:inline">Files</span></span>
+        {/* The hint only makes sense before a file is chosen; afterwards it's just the "Files" heading. */}
+        <span className="pl-1 text-slate-500">
+          {selectedPath === null && <span className="xl:hidden">Select a file to see its imports</span>}
+          <span className={`font-medium text-slate-700 ${selectedPath === null ? "hidden xl:inline" : ""}`}>Files</span>
+        </span>
         <div className="flex gap-1">
           <button
             type="button"
