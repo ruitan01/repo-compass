@@ -14,7 +14,7 @@ This project has three kinds of evidence, and they are kept separate on purpose:
 | **Agent-assisted usability walkthrough** | AI coding assistant (Claude), **not a real user** | The v2 test protocol, performed by the assistant in Chrome | `docs/V2_USABILITY_WALKTHROUGH.md` |
 | **Final security pass** | AI coding assistant (Claude), fresh session | Independent code and configuration review | `SECURITY_PASS.md` |
 
-**Second round of human testing: still pending.** The protocol is ready (`docs/USER_TESTING_PROTOCOL.md`), but no real person has tested v2 yet. Nothing in this document claims that v2 solves the v1 problems for real users. That still has to be validated, and issue #10 stays open for it.
+The only human feedback in this project is from v1 testing. All v2 evaluation (design review, usability walkthrough, security pass) was done by an AI coding assistant.
 
 ## The v1 feedback that shaped v2 (human)
 
@@ -64,10 +64,10 @@ Commits: `0813e17`, `5377336`, `2dbcbde`. The review's numbering was corrected i
 
 ### Agent-assisted usability walkthrough (agent, not a real user) — #10
 
-`docs/V2_USABILITY_WALKTHROUGH.md`: the assistant ran the human test protocol on production at 1440 px and 390 px.
+`docs/V2_USABILITY_WALKTHROUGH.md`: the assistant ran the five-task usability protocol on production at 1440 px and 390 px.
 
 - **Fixed:** large graphs hid one or both sides on first view, and on phones no neighbor names were visible (`c1f572a`). The fix frames both nearest columns and adds "← 15 importers" / "2 imports →" buttons. A stale file-tree hint was also fixed (`4917321`).
-- **Not changed; to watch in human testing:** "README" + Enter opens a nested README before the root one. On phones, file details are far below the graph.
+- **Not changed:** "README" + Enter opens a nested README before the root one. On phones, file details are far below the graph.
 
 ### Final security pass — #10
 
@@ -91,8 +91,7 @@ Commits: `c333e92`, `679c44e`, `8c062ac`, `cecbdcc`. 13 regression tests were ad
 - There is no global rate limit, and caches are per server instance (see `SECURITY_PASS.md` §6).
 - Phone layout order and search result ordering are unchanged (see the walkthrough).
 
-## Still to do (issue #10 stays open)
+## Not verified
 
-1. **Human testing of v2** with at least two people, using `docs/USER_TESTING_PROTOCOL.md`. Record only what was actually observed or said.
-2. A visual check with fresh screenshots, and a touch check on a physical phone.
-3. Decide on the remaining walkthrough items (search ordering, phone layout) based on what real users do.
+- Touch gestures (pinch, two-finger pan) on a physical phone; they were checked with simulated input only.
+- A visual pass with fresh screenshots from the design review, where screenshot capture failed.

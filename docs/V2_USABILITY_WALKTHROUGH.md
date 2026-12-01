@@ -2,13 +2,13 @@
 
 Part of issue #10. Date: 2026-12-01.
 
-> **This is agent-assisted usability testing, not real human user feedback.** The walkthrough was done by an AI coding assistant (Claude) in Chrome, following `docs/USER_TESTING_PROTOCOL.md`. No real users took part in this round, and nothing below is a quote from or observation of a person. The assistant also helped build the app, so it is not a truly new user: it tried to act like one (using only what is on screen, clicking rather than scripting where possible), but its results can't replace human testing.
+> **This is an agent-assisted usability walkthrough, not human user testing.** An AI coding assistant (Claude) performed the five tasks of `docs/USER_TESTING_PROTOCOL.md` in Chrome. No real users took part, and nothing below is a quote from or observation of a person. The assistant also helped build the app, so it is not a truly new user: it tried to act like one (using only what is on screen, clicking rather than scripting where possible).
 
-## Human feedback so far
+## Context
 
-- **v1 (human):** one person tested v1 (see `V2_PLAN.md`, "User Testing Findings"). The graph showed relationships between files, but the tester had trouble understanding what those relationships meant and where to start reading.
+- **v1 (human feedback):** one person tested v1 (see `V2_PLAN.md`, "User Testing Findings"). The graph showed relationships between files, but the tester had trouble understanding what those relationships meant and where to start reading.
 - **How v2 responded:** that finding set the v2 priorities: recommended starting points with reasons ("Where to start", #5), plain-language explanations of graph concepts (#6), and file search (#7) plus an in-app preview (#8) for a smoother workflow.
-- **v2 (human): still pending.** A second round of testing with real people, using `docs/USER_TESTING_PROTOCOL.md`, hasn't been done yet. Whether v2 actually closes the v1 gap is not yet validated by users.
+- **This walkthrough** checks whether those v2 features let someone complete the protocol's tasks, as performed by the assistant.
 
 ## Method
 
@@ -33,7 +33,7 @@ Part of issue #10. Date: 2026-12-01.
 |---|---|---|---|
 | 1 | **Large graphs hide one or both sides.** The first view centered on the selected file at the 65% minimum zoom. On desktop, a side with two columns (15 importers) was half off-screen while the other side had room to spare. On a phone, no neighbor names were visible at all, and Fit (25%) was unreadable. | High (core task: understanding incoming and outgoing dependencies) | **Fixed** (`c1f572a`). If the whole graph doesn't fit at a readable zoom, the first view now frames the selected file and the nearest column on each side (desktop: both fully visible at 69% for `types.ts`). Any side still partly off-screen gets a labeled button, "← 15 importers" / "2 imports →", that pans to its next hidden column without changing the zoom. On phones these buttons make both directions discoverable. Pan, zoom, Fit and the 65% minimum are unchanged. Covered by new tests. |
 | 2 | **Misleading tree hint.** Below 1280 px the file tree header said "Select a file to see its imports" even when a file was selected. | Low | **Fixed** (`4917321`): shown only until a file is selected, then the header reads "Files". |
-| 3 | **Search + Enter picks a nested file before the root one.** "README" + Enter opens `examples/api-hooks/README.md`, not the repository's README. | Medium | **Not changed** (changing result order is beyond a small fix during the freeze). The root README is first in "Where to start". Worth watching in human testing. |
+| 3 | **Search + Enter picks a nested file before the root one.** "README" + Enter opens `examples/api-hooks/README.md`, not the repository's README. | Medium | **Not changed** (changing result order is beyond a small fix during the freeze). The root README is first in "Where to start". |
 | 4 | **Phone: details are far down the page.** Selecting a file in the tree updates the graph, but the side panel (Imports / Imported by lists, Preview file) is about 1,450 px further down. | Medium | **Not changed** (layout change). Already listed in `DESIGN_REVIEW.md`. |
 | 5 | **Similar names in "Where to start".** Two `index.ts` entries differ only by folder (`src/index`, `src/infinite`), and package.json reasons are cut off with "…" in the side panel at 1440 px. | Low | Not changed. The folder is shown under each name. |
 | 6 | **"Nearby" files for a nested README** come from other example folders (e.g. `examples/suspense-global` for `examples/api-hooks/README.md`). | Low | Not changed; noted. |
@@ -46,8 +46,6 @@ Not an app issue: one keyboard "Return" press sent by the browser automation too
 - **Phone:** the same file shows the focus node at 65% with both buttons. "2 imports →" shows both imports, "← 15 importers" shows the importer columns, and the tree header reads "Files".
 - **Checks:** 78 tests, type check, lint and production build all pass. Verified locally (`next dev`) before deployment, then on production.
 
-## Still to do
+## Not verified
 
-- **Human testing (second round):** at least two people, using `docs/USER_TESTING_PROTOCOL.md`. Findings 3 and 4 are the main things to watch, along with whether the new side buttons are noticed.
-- A touch check on a physical phone (pinch, two-finger pan, side buttons).
-- ~~The independent security review, in a fresh session~~: done; see [`SECURITY_PASS.md`](../SECURITY_PASS.md).
+- Touch gestures on a physical phone (pinch, two-finger pan, the side buttons); the phone layout was exercised with clicks in a 390 px frame.

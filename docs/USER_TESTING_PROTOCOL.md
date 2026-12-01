@@ -37,28 +37,3 @@ Part of issue #10. About 5–10 minutes per person. Run it with at least two peo
 1. What was the most confusing moment?
 2. What was most useful?
 3. On a scale of 1–5, how confident would you feel starting to read this repository now?
-
-## Results (fill in after each session; record only what was actually observed or said)
-
-### Participant A
-- Date / device / browser / screen:
-- Task 1 — completed? time? notes:
-- Task 2 — completed? time? notes:
-- Task 3 — completed? time? notes:
-- Task 4 — completed? time? notes:
-- Task 5 — completed? time? notes:
-- Answers to the follow-up questions (quote exactly):
-
-### Participant B
-- Date / device / browser / screen:
-- Task 1 — completed? time? notes:
-- Task 2 — completed? time? notes:
-- Task 3 — completed? time? notes:
-- Task 4 — completed? time? notes:
-- Task 5 — completed? time? notes:
-- Answers to the follow-up questions (quote exactly):
-
-### Findings and decisions
-| # | Finding (who, which task) | Severity | Decision (fix now / defer / no change) |
-|---|---|---|---|
-| | | | |

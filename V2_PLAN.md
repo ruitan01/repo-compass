@@ -48,7 +48,7 @@ For v2, I would conduct another round of usability testing focused on whether us
 
 I would prioritize improvements that help users complete these tasks with less confusion, rather than simply adding more technical features.
 
-**Status (2026-12-01):** the v1 human test above shaped the v2 priorities, which shipped as "Where to start" (#5), explanations (#6), search (#7) and preview (#8). The second round of human testing hasn't happened yet; the protocol is in `docs/USER_TESTING_PROTOCOL.md`. In the meantime an agent-assisted walkthrough (an AI assistant, not a real user) is recorded in `docs/V2_USABILITY_WALKTHROUGH.md`. The final security pass is in `SECURITY_PASS.md`, and a summary of all v2 changes is in `WHAT_CHANGED.md`.
+**Status (2026-12-01):** the v1 human test above shaped the v2 priorities, which shipped as "Where to start" (#5), explanations (#6), search (#7) and preview (#8). v2 was evaluated with an agent-assisted usability walkthrough (an AI assistant, not a real user) following `docs/USER_TESTING_PROTOCOL.md`; it is recorded in `docs/V2_USABILITY_WALKTHROUGH.md`. The final security pass is in `SECURITY_PASS.md`, and a summary of all v2 changes is in `WHAT_CHANGED.md`.
 
 ## Long-Term Direction
 

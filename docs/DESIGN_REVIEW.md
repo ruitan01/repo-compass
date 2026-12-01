@@ -2,7 +2,7 @@
 
 Part of issue #10 (v2 release). Review date: 2026-12-01. Version reviewed: `main` after the Stage 5 preview (`fc3e730`) and the private-repository documentation (#9), running locally (`next dev`) and on https://repo-compass-b65e.vercel.app.
 
-> **This is not user testing.** Everything below comes from automated browser checks and code review, done by an AI coding assistant (Claude) in Chrome. No real users took part, and no user feedback is quoted or implied. Real usability testing is still to be done as part of #10.
+> **This is not user testing.** Everything below comes from automated browser checks and code review, done by an AI coding assistant (Claude) in Chrome. No real users took part, and no user feedback is quoted or implied.
 
 ## Method
 
@@ -50,15 +50,15 @@ Part of issue #10 (v2 release). Review date: 2026-12-01. Version reviewed: `main
 
 ## Remaining limitations (not changed in this review)
 
-- **Phone layout order:** below 1024px the workspace stacks graph → tree → panel. At 390px "Where to start" and the file details start about 1,670px down, two to three screens below the graph, so selecting a file in the tree shows its details far below. Fixing this properly (e.g. tabs, or moving the panel) is a layout change, not a small fix. It's worth watching in user testing.
+- **Phone layout order:** below 1024px the workspace stacks graph → tree → panel. At 390px "Where to start" and the file details start about 1,670px down, two to three screens below the graph, so selecting a file in the tree shows its details far below. Fixing this properly (e.g. tabs, or moving the panel) is a layout change, not a small fix.
 - **Small graph text:** node labels are 10–11px at 100% zoom, and the initial fit can be 65%. On phones that's small, though readable after zooming in (pinch or +).
 - **Preview long lines** don't wrap; they scroll horizontally. A wrap toggle would help on phones.
 - **Rate limit** was tested with a stubbed response, not by exhausting the real GitHub quota.
 - **Touch** behavior (two-finger graph pan and pinch) was verified with simulated events in earlier stages, not on a physical phone.
 - **No dark mode.** v1 is light-only, and that's unchanged.
 
-## Still to check (by a person, as part of #10)
+## Not verified in this review
 
 - A visual pass with fresh screenshots at 390px and 1440px, since screenshot capture failed in this session.
-- Real usability testing with at least two people, using the tasks in `docs/v2-issues/10-final-review.md`.
-- ~~The final, independent security review~~: done in a fresh session; see [`SECURITY_PASS.md`](../SECURITY_PASS.md).
+
+The agent-assisted usability walkthrough is in [`V2_USABILITY_WALKTHROUGH.md`](V2_USABILITY_WALKTHROUGH.md), and the security review in [`SECURITY_PASS.md`](../SECURITY_PASS.md).

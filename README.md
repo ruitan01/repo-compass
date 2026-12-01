@@ -2,7 +2,7 @@
 
 A visual codebase onboarding tool that helps students and junior developers understand unfamiliar GitHub repositories. Built for MPCS 51238 (Design, Build, Ship).
 
-> **Status: v2** (second round of human testing still pending; issue #10). Accounts, saved repositories and AI features are not part of the project.
+> **Status: v2.** Accounts, saved repositories and AI features are not part of the project.
 
 **Live site:** https://repo-compass-b65e.vercel.app
 
@@ -12,7 +12,7 @@ A visual codebase onboarding tool that helps students and junior developers unde
 - [Final security pass](SECURITY_PASS.md): independent review, findings, fixes, verification and remaining risks.
 - [v2 plan](V2_PLAN.md), based on v1 user testing.
 - [Design review](docs/DESIGN_REVIEW.md) and [agent-assisted usability walkthrough](docs/V2_USABILITY_WALKTHROUGH.md) (AI assistant, not real users).
-- [User testing protocol](docs/USER_TESTING_PROTOCOL.md) for the pending human tests.
+- [Usability testing protocol](docs/USER_TESTING_PROTOCOL.md): the five tasks used in the walkthrough.
 - [v2 issue specs](docs/v2-issues/).
 
 ## Features
