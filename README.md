@@ -12,6 +12,7 @@ A visual codebase onboarding tool that helps students and junior developers unde
 - **Interactive dependency graph** centered on the selected file: importers on the left, imports on the right, with type-only and two-way (cycle) dependencies marked. Click a node to move through the codebase; pan by dragging, zoom with Ctrl/⌘ + scroll, pinch or the toolbar. Scrolling over the graph scrolls the page.
 - **One shared selection** across the tree, graph and side panel, with Back history.
 - Clear loading, empty, error, rate-limit and "unsupported repository" states.
+- **No dead ends:** selecting a file without dependencies explains why. It tells apart documentation, config and other non-TypeScript files, analyzed files with no repository imports ("No dependencies detected"), and files that weren't analyzed (too large, download failed, over the file limit). It also suggests nearby connected TypeScript files, the README and the most-imported files to open next. Wording and suggestions come from the analysis data and file names only (`src/lib/analysis/file-kind.ts`, `file-guidance.ts`).
 
 The original project proposal page is kept at [`index.html`](./index.html).
 

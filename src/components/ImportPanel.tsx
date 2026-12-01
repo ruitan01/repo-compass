@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { fileStatus } from "@/lib/analysis/file-kind";
+import { describeFile, suggestNextFiles, type FileGuidance } from "@/lib/analysis/file-guidance";
 import type { AliasConfigSummary, ImportAnalysis, ImportRef } from "@/lib/analysis/types";
 import type { GitHubErrorCode } from "@/lib/github/types";
 import { formatBytes } from "./FileTree";
@@ -19,6 +19,8 @@ interface ImportPanelProps {
   selectedPath: string | null;
   /** Base URL for linking to files, e.g. https://github.com/o/r/blob/<sha> */
   blobBase: string;
+  /** Every file path in the repository tree (for suggestions). */
+  filePaths: readonly string[];
   canGoBack: boolean;
   onBack: () => void;
   onNavigate: (path: string) => void;
@@ -163,6 +165,7 @@ function FileDetails({
   analysis,
   path,
   blobBase,
+  filePaths,
   canGoBack,
   onBack,
   onNavigate,
@@ -203,7 +206,7 @@ function FileDetails({
           </div>
         )}
         {analysis.status === "ready" && (
-          <AnalyzedFile data={analysis.data} path={path} blobBase={blobBase} onNavigate={onNavigate} />
+          <AnalyzedFile data={analysis.data} path={path} blobBase={blobBase} filePaths={filePaths} onNavigate={onNavigate} />
         )}
       </div>
     </div>
@@ -214,42 +217,110 @@ function AnalyzedFile({
   data,
   path,
   blobBase,
+  filePaths,
   onNavigate,
 }: {
   data: ImportAnalysis;
   path: string;
   blobBase: string;
+  filePaths: readonly string[];
   onNavigate: (path: string) => void;
 }) {
-  if (data.status === "unsupported") {
-    return <p className="text-sm text-slate-600">{data.message}</p>;
-  }
-
+  const guidance = useMemo(() => describeFile(path, data), [path, data]);
   const refs = data.imports[path];
   const importers = data.importedBy[path] ?? [];
-  const lineUrl = (line: number) => `${blobBase}/${encodePath(path)}#L${line}`;
+  const fileUrl = `${blobBase}/${encodePath(path)}`;
+  const lineUrl = (line: number) => `${fileUrl}#L${line}`;
+
+  if (guidance.kind === "dependencies") {
+    return (
+      <>
+        <ImportsList refs={refs ?? []} lineUrl={lineUrl} onNavigate={onNavigate} />
+        <Section title="Imported by" count={importers.length}>
+          {importers.length === 0 ? (
+            <Empty>
+              {data.stats.overLimit > 0
+                ? "No analyzed file imports this file. Some files weren't analyzed, so there may be importers that aren't shown."
+                : "No file in this repository imports this one. Entry points such as pages, scripts and tests often aren't imported by anything."}
+            </Empty>
+          ) : (
+            importers.map((p) => <FileLink key={p} path={p} onNavigate={onNavigate} />)
+          )}
+        </Section>
+      </>
+    );
+  }
 
   return (
     <>
-      {refs ? (
-        <ImportsList refs={refs} lineUrl={lineUrl} onNavigate={onNavigate} />
-      ) : (
-        <p className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600">
-          {notAnalyzedReason(data, path)}
-        </p>
+      <StatusCard guidance={guidance} fileUrl={fileUrl} />
+      {/* Packages and unresolved imports are still useful for an isolated file. */}
+      {guidance.kind === "isolated" && refs && <ImportsList refs={refs} lineUrl={lineUrl} onNavigate={onNavigate} hideInternal />}
+      {importers.length > 0 && (
+        <Section title="Imported by" count={importers.length}>
+          {importers.map((p) => (
+            <FileLink key={p} path={p} onNavigate={onNavigate} />
+          ))}
+        </Section>
       )}
+      <NextSteps path={path} data={data} filePaths={filePaths} onNavigate={onNavigate} />
+    </>
+  );
+}
 
-      <Section title="Imported by" count={importers.length}>
-        {importers.length === 0 ? (
-          <Empty>
-            {data.stats.overLimit > 0
-              ? "No analyzed file imports this file. Some files weren't analyzed, so there may be importers that aren't shown."
-              : "No TypeScript file in this repository imports this file."}
-          </Empty>
-        ) : (
-          importers.map((p) => <FileLink key={p} path={p} onNavigate={onNavigate} />)
-        )}
-      </Section>
+/** Explains why a file has no (or only partial) dependency data. */
+function StatusCard({ guidance, fileUrl }: { guidance: FileGuidance; fileUrl: string }) {
+  return (
+    <div role="status" className="rounded-lg border border-slate-200 bg-white px-3.5 py-3">
+      {guidance.title !== guidance.label && (
+        <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-slate-400">{guidance.label}</p>
+      )}
+      <p className="text-sm font-semibold text-slate-900">{guidance.title}</p>
+      <p className="mt-1 text-sm text-slate-600">{guidance.message}</p>
+      {guidance.kind === "not_analyzed" && (
+        <a
+          href={fileUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-2.5 inline-flex items-center gap-1 text-sm font-medium text-indigo-700 hover:underline"
+        >
+          Read it on GitHub <ExternalIcon width={12} height={12} />
+        </a>
+      )}
+    </div>
+  );
+}
+
+/** Clickable suggestions so a file without dependencies is never a dead end. */
+function NextSteps({
+  path,
+  data,
+  filePaths,
+  onNavigate,
+}: {
+  path: string;
+  data: ImportAnalysis;
+  filePaths: readonly string[];
+  onNavigate: (path: string) => void;
+}) {
+  const { nearby, start } = useMemo(() => suggestNextFiles(path, data, filePaths), [path, data, filePaths]);
+  if (nearby.length === 0 && start.length === 0) return null;
+  return (
+    <>
+      {nearby.length > 0 && (
+        <Section title="Nearby TypeScript files">
+          {nearby.map((s) => (
+            <FileLink key={s.path} path={s.path} note={s.reason} onNavigate={onNavigate} />
+          ))}
+        </Section>
+      )}
+      {start.length > 0 && (
+        <Section title="Good places to start">
+          {start.map((s) => (
+            <FileLink key={s.path} path={s.path} note={s.reason} onNavigate={onNavigate} />
+          ))}
+        </Section>
+      )}
     </>
   );
 }
@@ -258,10 +329,13 @@ function ImportsList({
   refs,
   lineUrl,
   onNavigate,
+  hideInternal = false,
 }: {
   refs: ImportRef[];
   lineUrl: (line: number) => string;
   onNavigate: (path: string) => void;
+  /** Leave out the (empty) "Imports" section when a status card already says so. */
+  hideInternal?: boolean;
 }) {
   const internal = refs.filter((r) => r.resolved);
   const unresolved = refs.filter((r) => r.kind !== "package" && !r.resolved);
@@ -269,7 +343,7 @@ function ImportsList({
 
   return (
     <>
-      <Section title="Imports" count={internal.length}>
+      {!hideInternal && <Section title="Imports" count={internal.length}>
         {internal.length === 0 ? (
           <Empty>This file doesn&apos;t import other files from this repository.</Empty>
         ) : (
@@ -284,7 +358,7 @@ function ImportsList({
             />
           ))
         )}
-      </Section>
+      </Section>}
 
       {unresolved.length > 0 && (
         <Section title="Unresolved" count={unresolved.length}>
@@ -327,18 +401,6 @@ function ImportsList({
   );
 }
 
-function notAnalyzedReason(data: ImportAnalysis, path: string): string {
-  const status = fileStatus(path, data);
-  if (status.kind === "skipped" && status.reason === "too_large") {
-    return `Not analyzed: this file is larger than the ${formatBytes(data.limits.maxFileBytes)} limit.`;
-  }
-  if (status.kind === "skipped") return "Not analyzed: the file couldn't be downloaded from GitHub.";
-  if (status.kind === "over_limit") {
-    return `Not analyzed: this repository has more TypeScript files than the ${data.limits.maxFiles.toLocaleString()}-file analysis limit.`;
-  }
-  return "Imports are only extracted from TypeScript source files (.ts, .tsx, .mts, .cts). Other files can still be imported by them.";
-}
-
 function Badges({ r }: { r: ImportRef }) {
   return (
     <>
@@ -353,6 +415,7 @@ function FileLink({
   path,
   title,
   meta,
+  note,
   badges,
   line,
   onNavigate,
@@ -360,6 +423,8 @@ function FileLink({
   path: string;
   title?: string;
   meta?: string;
+  /** A short explanation under the path, e.g. why the file is suggested. */
+  note?: string;
   badges?: ReactNode;
   line?: { n: number; href: string };
   onNavigate: (path: string) => void;
@@ -379,6 +444,7 @@ function FileLink({
         <span className="min-w-0 flex-1">
           <span className="block truncate font-mono text-[13px] text-slate-800 group-hover:text-indigo-700">{name}</span>
           {dir && <span className="block truncate font-mono text-[11px] text-slate-400">{dir}</span>}
+          {note && <span className="block truncate text-[11px] text-slate-500">{note}</span>}
         </span>
         {badges}
         {meta && <span className="shrink-0 text-xs tabular-nums text-slate-500">{meta}</span>}

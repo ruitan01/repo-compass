@@ -18,6 +18,7 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
   const { root, stats } = useMemo(() => buildFileTree(data.entries), [data.entries]);
   const { repo } = data;
   const analysis = useImportAnalysis(repo.fullName, data.commit);
+  const filePaths = useMemo(() => data.entries.filter((e) => e.type === "file").map((e) => e.path), [data.entries]);
 
   const [selected, setSelected] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
@@ -103,7 +104,7 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
         // from xl up the three sit side by side.
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] xl:grid-cols-[17rem_minmax(0,1fr)_22rem]">
           <div className="order-first border-b border-slate-200 lg:col-span-2 xl:order-none xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:border-b-0 xl:border-l">
-            <DependencyGraph analysis={analysis.state} selectedPath={selected} onNavigate={navigate} />
+            <DependencyGraph analysis={analysis.state} selectedPath={selected} filePaths={filePaths} onNavigate={navigate} />
           </div>
           <FileTree
             nodes={root}
@@ -118,6 +119,7 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
             analysis={analysis.state}
             selectedPath={selected}
             blobBase={`${repo.htmlUrl}/blob/${data.commit}`}
+            filePaths={filePaths}
             canGoBack={selected !== null}
             onBack={back}
             onNavigate={navigate}

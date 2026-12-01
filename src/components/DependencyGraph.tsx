@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { describeFile, suggestNextFiles, type FileGuidance } from "@/lib/analysis/file-guidance";
 import type { ImportAnalysis } from "@/lib/analysis/types";
 import {
   clampZoom,
@@ -26,6 +27,8 @@ import { FileIcon, FitIcon, GraphIcon, MinusIcon, PlusIcon, SpinnerIcon } from "
 interface DependencyGraphProps {
   analysis: AnalysisState;
   selectedPath: string | null;
+  /** Every file path in the repository tree (for suggestions). */
+  filePaths: readonly string[];
   onNavigate: (path: string) => void;
 }
 
@@ -35,20 +38,93 @@ interface DependencyGraphProps {
  * (the file tree follows). Drag (or two fingers) to pan; Ctrl/⌘ + scroll,
  * pinch or the buttons to zoom. Plain scrolling always scrolls the page.
  */
-export function DependencyGraph({ analysis, selectedPath, onNavigate }: DependencyGraphProps) {
+export function DependencyGraph({ analysis, selectedPath, filePaths, onNavigate }: DependencyGraphProps) {
+  const data = analysis.status === "ready" ? analysis.data : null;
+  const guidance = useMemo(
+    () => (data && selectedPath ? describeFile(selectedPath, data) : null),
+    [data, selectedPath],
+  );
   return (
     <section aria-label="Dependency graph" className="flex min-w-0 flex-col">
-      {analysis.status === "ready" && analysis.data.status === "ok" && selectedPath ? (
-        <GraphView data={analysis.data} focus={selectedPath} onNavigate={onNavigate} />
+      {data && selectedPath && guidance?.hasGraph ? (
+        <GraphView data={data} focus={selectedPath} onNavigate={onNavigate} />
       ) : (
         <>
           <Toolbar />
           <Canvas>
-            <GraphPlaceholder analysis={analysis} hasSelection={selectedPath !== null} onNavigate={onNavigate} />
+            {data && selectedPath && guidance ? (
+              <FileFocusCard path={selectedPath} guidance={guidance} data={data} filePaths={filePaths} onNavigate={onNavigate} />
+            ) : (
+              <GraphPlaceholder analysis={analysis} hasSelection={selectedPath !== null} onNavigate={onNavigate} />
+            )}
           </Canvas>
         </>
       )}
     </section>
+  );
+}
+
+const MAX_FOCUS_SUGGESTIONS = 4;
+
+/**
+ * Shown instead of a lone node when the selected file has nothing to draw:
+ * says why (same wording as the side panel) and offers files to go to next.
+ */
+function FileFocusCard({
+  path,
+  guidance,
+  data,
+  filePaths,
+  onNavigate,
+}: {
+  path: string;
+  guidance: FileGuidance;
+  data: ImportAnalysis;
+  filePaths: readonly string[];
+  onNavigate: (path: string) => void;
+}) {
+  const suggestions = useMemo(() => {
+    const { nearby, start } = suggestNextFiles(path, data, filePaths);
+    const picked = [...nearby.slice(0, 2), ...start, ...nearby.slice(2)].slice(0, MAX_FOCUS_SUGGESTIONS);
+    // Same-named files (e.g. several index.ts) get their parent folder as well.
+    const names = picked.map((s) => splitPath(s.path).name);
+    return picked.map((s) => {
+      const { name, dir } = splitPath(s.path);
+      const label = names.indexOf(name) !== names.lastIndexOf(name) && dir ? `${dir.slice(dir.lastIndexOf("/") + 1)}/${name}` : name;
+      return { ...s, label };
+    });
+  }, [path, data, filePaths]);
+  const { name, dir } = splitPath(path);
+  return (
+    <div className="flex h-full flex-col items-center justify-center overflow-y-auto px-6 py-6 text-center">
+      <div className="motion-safe:animate-fade-in flex max-w-full items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left shadow-sm">
+        <FileIcon className="shrink-0 text-slate-400" width={15} height={15} />
+        <span className="min-w-0">
+          <span className="block truncate font-mono text-[13px] font-semibold text-slate-900">{name}</span>
+          {dir && <span className="block truncate font-mono text-[11px] text-slate-400">{shortDir(dir)}</span>}
+        </span>
+      </div>
+      <p className="mt-4 text-sm font-medium text-slate-800">{guidance.title}</p>
+      <p className="mt-1 max-w-md text-sm text-slate-500 text-pretty">{guidance.message}</p>
+      {suggestions.length > 0 && (
+        <>
+          <p className="mt-5 text-xs font-medium text-slate-500">Where to go next</p>
+          <div className="mt-2 flex max-w-lg flex-wrap justify-center gap-1.5">
+            {suggestions.map((s) => (
+              <button
+                key={s.path}
+                type="button"
+                onClick={() => onNavigate(s.path)}
+                title={`${s.path} · ${s.reason}`}
+                className="max-w-[14rem] truncate rounded-full border border-slate-200 bg-white px-3 py-1 font-mono text-xs text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -139,7 +215,6 @@ function GraphView({ data, focus, onNavigate }: { data: ImportAnalysis; focus: s
             {!neighbors.analyzed && (
               <Note>This file&apos;s own imports weren&apos;t analyzed, so only its importers are shown.</Note>
             )}
-            {empty && neighbors.analyzed && <Note>No other file in this repository imports or is imported by this file.</Note>}
             {partial && !empty && <Note>Partial analysis: some importers may be missing.</Note>}
           </div>
         </div>
