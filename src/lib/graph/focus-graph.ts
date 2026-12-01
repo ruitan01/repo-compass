@@ -281,6 +281,50 @@ export function zoomAround(v: Viewport, factor: number, sx: number, sy: number):
   return { k, x: sx - (sx - v.x) * ratio, y: sy - (sy - v.y) * ratio };
 }
 
+/**
+ * What a wheel event over the graph does. Plain scrolling always scrolls the
+ * page; only Ctrl/⌘ + wheel zooms (trackpad pinch is reported as Ctrl + wheel).
+ */
+export function wheelAction(e: { ctrlKey: boolean; metaKey: boolean }): "zoom" | "scroll" {
+  return e.ctrlKey || e.metaKey ? "zoom" : "scroll";
+}
+
+/** Largest per-event wheel delta used for zooming: one mouse-wheel notch ≈ one zoom button press. */
+const MAX_WHEEL_ZOOM_DELTA = 22;
+
+/**
+ * Zoom factor for a zooming wheel event. Line/page delta modes are converted
+ * to pixels; large deltas (mouse-wheel notches) are capped so one notch zooms
+ * about as much as the zoom buttons, while small pinch deltas stay smooth.
+ */
+export function wheelZoomFactor(deltaY: number, deltaMode = 0): number {
+  const px = deltaY * (deltaMode === 1 ? 33 : deltaMode === 2 ? 400 : 1);
+  const capped = Math.max(-MAX_WHEEL_ZOOM_DELTA, Math.min(MAX_WHEEL_ZOOM_DELTA, px));
+  return Math.exp(-capped * 0.01);
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * Two-finger touch gesture: scale by the change in finger distance and move
+ * with the fingers' midpoint, so the graph point under the starting midpoint
+ * stays under the current one. Points are relative to the graph container.
+ */
+export function pinchViewport(start: Viewport, from: [Point, Point], to: [Point, Point]): Viewport {
+  const dist = ([a, b]: [Point, Point]) => Math.hypot(b.x - a.x, b.y - a.y);
+  const mid = ([a, b]: [Point, Point]): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const d0 = dist(from);
+  const k = clampZoom(d0 > 0 ? start.k * (dist(to) / d0) : start.k);
+  const m0 = mid(from);
+  const m1 = mid(to);
+  const gx = (m0.x - start.x) / start.k;
+  const gy = (m0.y - start.y) / start.k;
+  return { k, x: m1.x - gx * k, y: m1.y - gy * k };
+}
+
 /** Natural, case-insensitive path order (a2 before a10). */
 export function comparePaths(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });

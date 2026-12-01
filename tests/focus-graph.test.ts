@@ -10,6 +10,9 @@ import {
   NODE_WIDTH,
   collectNeighbors,
   fitViewport,
+  pinchViewport,
+  wheelAction,
+  wheelZoomFactor,
   layoutFocusGraph,
   zoomAround,
   type Neighbors,
@@ -231,4 +234,38 @@ test("fits bounds into the viewport and zooms around a point", () => {
   assert.equal(z.k, 2);
   assert.equal(z.x + graphX * z.k, 300);
   assert.equal(zoomAround({ x: 0, y: 0, k: 2 }, 10, 0, 0).k, MAX_ZOOM);
+});
+
+// Regression (v1 feedback, issue #1): plain wheel over the graph must scroll
+// the page, even when the graph has focus; only Ctrl/⌘ + wheel zooms.
+test("plain wheel scrolls the page; Ctrl/⌘ + wheel and pinch zoom", () => {
+  assert.equal(wheelAction({ ctrlKey: false, metaKey: false }), "scroll");
+  assert.equal(wheelAction({ ctrlKey: true, metaKey: false }), "zoom");
+  assert.equal(wheelAction({ ctrlKey: false, metaKey: true }), "zoom");
+});
+
+test("wheel zoom: one mouse notch ≈ one button step, pinch deltas stay smooth", () => {
+  // A mouse-wheel notch (100px, or 3 lines) is capped near the 0.8 / 1.25 button steps.
+  assert.ok(Math.abs(wheelZoomFactor(100) - 0.8) < 0.01);
+  assert.ok(Math.abs(wheelZoomFactor(-100) - 1.25) < 0.01);
+  assert.equal(wheelZoomFactor(3, 1), wheelZoomFactor(100));
+  // Small trackpad pinch deltas zoom proportionally.
+  assert.ok(Math.abs(wheelZoomFactor(2) - Math.exp(-0.02)) < 1e-9);
+  assert.equal(wheelZoomFactor(0), 1);
+});
+
+test("two-finger pinch zooms around the midpoint and pans with it", () => {
+  const start = { x: 10, y: 20, k: 1 };
+  // Spread fingers to twice the distance around the same midpoint (100, 100).
+  const zoomed = pinchViewport(start, [{ x: 90, y: 100 }, { x: 110, y: 100 }], [{ x: 80, y: 100 }, { x: 120, y: 100 }]);
+  assert.equal(zoomed.k, 2);
+  // The graph point under the midpoint stays under it: (100 - x) / k is unchanged.
+  assert.equal((100 - zoomed.x) / zoomed.k, (100 - start.x) / start.k);
+  assert.equal((100 - zoomed.y) / zoomed.k, (100 - start.y) / start.k);
+  // Moving both fingers by (30, -10) without spreading only pans.
+  const panned = pinchViewport(start, [{ x: 0, y: 0 }, { x: 50, y: 0 }], [{ x: 30, y: -10 }, { x: 80, y: -10 }]);
+  assert.deepEqual(panned, { x: 40, y: 10, k: 1 });
+  // Zoom stays clamped, and touching fingers don't divide by zero.
+  assert.equal(pinchViewport(start, [{ x: 0, y: 0 }, { x: 1, y: 0 }], [{ x: 0, y: 0 }, { x: 100, y: 0 }]).k, MAX_ZOOM);
+  assert.equal(pinchViewport(start, [{ x: 5, y: 5 }, { x: 5, y: 5 }], [{ x: 0, y: 0 }, { x: 9, y: 0 }]).k, 1);
 });

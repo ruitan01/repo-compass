@@ -8,8 +8,12 @@ import {
   edgePath,
   fitViewport,
   layoutFocusGraph,
+  pinchViewport,
   READABLE_ZOOM,
+  wheelAction,
+  wheelZoomFactor,
   zoomAround,
+  type Point,
   type FocusLayout,
   type LayoutEdge,
   type LayoutNode,
@@ -28,7 +32,8 @@ interface DependencyGraphProps {
 /**
  * Interactive dependency graph centered on the selected file: importers on
  * the left, imports on the right. Click a node to make it the new center
- * (the file tree follows). Drag to pan, scroll or use the buttons to zoom.
+ * (the file tree follows). Drag (or two fingers) to pan; Ctrl/⌘ + scroll,
+ * pinch or the buttons to zoom. Plain scrolling always scrolls the page.
  */
 export function DependencyGraph({ analysis, selectedPath, onNavigate }: DependencyGraphProps) {
   return (
@@ -58,7 +63,7 @@ function GraphView({ data, focus, onNavigate }: { data: ImportAnalysis; focus: s
 
   const neighbors = useMemo(() => collectNeighbors(data, focus), [data, focus]);
   const layout = useMemo(() => layoutFocusGraph(focus, neighbors, { expanded }), [focus, neighbors, expanded]);
-  const { viewport, containerRef, animating, fit, zoomBy, wasDrag } = usePanZoom(layout);
+  const { viewport, containerRef, animating, fit, zoomBy, wasDrag, hint } = usePanZoom(layout);
   // The clicked node becomes the center (and its button disappears), so keep
   // focus on the canvas rather than losing it to the page.
   const navigateFromGraph = (path: string) => {
@@ -119,6 +124,14 @@ function GraphView({ data, focus, onNavigate }: { data: ImportAnalysis; focus: s
             />
           ))}
         </div>
+
+        {hint && (
+          <div role="status" className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">
+            <span className="motion-safe:animate-fade-in rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-medium text-white shadow-sm">
+              {hint}
+            </span>
+          </div>
+        )}
 
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-end justify-between gap-2">
           <Legend />
@@ -333,7 +346,7 @@ function Toolbar({
     <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 text-xs">
       <span className="flex items-center gap-1.5 pl-1 font-medium text-slate-700">
         <GraphIcon className="text-slate-400" width={14} height={14} /> Dependency graph
-        <span className="ml-2 hidden font-normal text-slate-400 md:inline xl:hidden 2xl:inline">Drag to pan · Ctrl + scroll to zoom</span>
+        <span className="ml-2 hidden font-normal text-slate-400 md:inline xl:hidden 2xl:inline">Drag to pan · Ctrl/⌘ + scroll to zoom</span>
       </span>
       <div className="flex items-center gap-0.5">
         <ToolButton label="Zoom out" onClick={onZoomOut} disabled={disabled}>
@@ -400,7 +413,7 @@ function Canvas({
       role={interactive ? "application" : undefined}
       aria-roledescription={interactive ? "graph" : undefined}
       aria-label={label}
-      className={`relative h-[36rem] touch-none select-none overflow-hidden bg-slate-50/50 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-300 ${
+      className={`relative h-[36rem] select-none [touch-action:pan-x_pan-y] overflow-hidden bg-slate-50/50 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-300 ${
         interactive ? "cursor-grab active:cursor-grabbing" : ""
       }`}
       style={{
@@ -512,12 +525,18 @@ function GraphPlaceholder({
 // Pan & zoom
 
 const DRAG_THRESHOLD = 4;
+const HINT_MS = 1500;
+
+function isMac(): boolean {
+  return /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
+}
 const KEY_PAN = 60;
 
 /**
- * Pan (pointer drag, arrow keys) and zoom (Ctrl/⌘ + wheel, pinch, plain
- * wheel once the graph has focus, +/- keys) for a graph container. The view is refit whenever the layout
- * changes, and on resize until the user moves the view themselves.
+ * Pan (mouse/pen drag, two-finger touch, arrow keys) and zoom (Ctrl/⌘ +
+ * wheel, trackpad or touch pinch, +/- keys) for a graph container. Plain
+ * wheel and one-finger swipes are left to the page. The view is refit
+ * whenever the layout changes, and on resize until the user moves the view.
  */
 function usePanZoom(layout: FocusLayout) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -572,35 +591,87 @@ function usePanZoom(layout: FocusLayout) {
     [apply],
   );
 
-  // Wheel zoom needs a non-passive listener to prevent page scrolling.
+  // A short, non-blocking hint for gestures that scroll the page instead of
+  // moving the graph (plain wheel, one-finger swipe).
+  const [hint, setHint] = useState<string | null>(null);
+  const hintTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const showHint = useCallback((text: string) => {
+    setHint(text);
+    clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => setHint(null), HINT_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(hintTimer.current), []);
+
+  // Wheel: plain scrolling always scrolls the page, even when the graph has
+  // focus. Ctrl/⌘ + wheel and trackpad pinch zoom; that needs a non-passive
+  // listener so the browser doesn't zoom the page instead.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      // Plain scrolling only zooms once the graph has focus (after a click or
-      // Tab), so scrolling the page past the graph isn't hijacked. Ctrl/⌘ +
-      // scroll and trackpad pinch (reported as ctrlKey) always zoom.
-      if (!e.ctrlKey && !e.metaKey && !el.contains(document.activeElement)) return;
+      if (wheelAction(e) === "scroll") {
+        if (e.deltaY !== 0) showHint(`${isMac() ? "⌘" : "Ctrl"} + scroll to zoom the graph`);
+        return;
+      }
       e.preventDefault();
       const rect = el.getBoundingClientRect();
-      const delta = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
-      const factor = Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0015));
       userMoved.current = true;
-      apply(zoomAround(viewportRef.current, factor, e.clientX - rect.left, e.clientY - rect.top), false);
+      apply(zoomAround(viewportRef.current, wheelZoomFactor(e.deltaY, e.deltaMode), e.clientX - rect.left, e.clientY - rect.top), false);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [apply]);
+  }, [apply, showHint]);
 
-  // Pointer drag to pan. Pointer capture is only taken once the pointer has
-  // moved past a small threshold, so plain clicks still reach the nodes.
+  // Touch: one finger scrolls the page (CSS touch-action allows panning);
+  // two fingers pan and pinch-zoom the graph. Cancelling the first two-finger
+  // touchmove stops the browser from scrolling or zooming the page.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    let gesture: { v: Viewport; from: [Point, Point] } | null = null;
+    const points = (e: TouchEvent): [Point, Point] => {
+      const rect = el.getBoundingClientRect();
+      const p = (t: Touch) => ({ x: t.clientX - rect.left, y: t.clientY - rect.top });
+      return [p(e.touches[0]), p(e.touches[1])];
+    };
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) gesture = { v: viewportRef.current, from: points(e) };
+    };
+    const onMove = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        if (!gesture) gesture = { v: viewportRef.current, from: points(e) };
+        if (e.cancelable) e.preventDefault();
+        userMoved.current = true;
+        apply(pinchViewport(gesture.v, gesture.from, points(e)), false);
+      } else if (!gesture) {
+        showHint("Use two fingers to move the graph");
+      }
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) gesture = null;
+    };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd);
+    el.addEventListener("touchcancel", onEnd);
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+    };
+  }, [apply, showHint]);
+
+  // Mouse/pen drag to pan (touch uses two fingers, above). Pointer capture is
+  // only taken once the pointer has moved past a small threshold, so plain
+  // clicks still reach the nodes.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     let start: { id: number; x: number; y: number; v: Viewport } | null = null;
 
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || start) return;
+      if (e.button !== 0 || e.pointerType === "touch" || start) return;
       start = { id: e.pointerId, x: e.clientX, y: e.clientY, v: viewportRef.current };
       dragged.current = false;
     };
@@ -669,6 +740,7 @@ function usePanZoom(layout: FocusLayout) {
     animating,
     fit: () => fitNow(true, false),
     zoomBy,
+    hint,
     /** True if the last pointer gesture was a drag; resets after reading. */
     wasDrag: () => {
       const d = dragged.current;

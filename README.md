@@ -9,7 +9,7 @@ A visual codebase onboarding tool that helps students and junior developers unde
 - **Any public repository:** paste a GitHub URL (`https://github.com/owner/repo`, `owner/repo`, SSH or `.git` URLs) or pick an example.
 - **File tree** of the default branch, pinned to the exact commit, with file sizes and expand/collapse all.
 - **Import analysis** of TypeScript files (`.ts`, `.tsx`, `.mts`, `.cts`): for every file, what it imports (with line links to GitHub), what imports it, unresolved imports and npm packages. Relative imports and tsconfig path aliases (`@/*`, `baseUrl`, `extends`, monorepo configs) are resolved.
-- **Interactive dependency graph** centered on the selected file: importers on the left, imports on the right, with type-only and two-way (cycle) dependencies marked. Click a node to move through the codebase; zoom and pan with drag, scroll or keyboard.
+- **Interactive dependency graph** centered on the selected file: importers on the left, imports on the right, with type-only and two-way (cycle) dependencies marked. Click a node to move through the codebase; pan by dragging, zoom with Ctrl/⌘ + scroll, pinch or the toolbar. Scrolling over the graph scrolls the page.
 - **One shared selection** across the tree, graph and side panel, with Back history.
 - Clear loading, empty, error, rate-limit and "unsupported repository" states.
 
@@ -104,7 +104,7 @@ Repositories with no TypeScript sources get an "unsupported" result, and the tre
 The graph is centered on the selected file: the files that import it on the left, the files it imports on the right. It's built in the browser from the same `/api/repo/imports` response as the side panel; there's no extra request.
 
 - **Synchronized selection:** clicking a node makes it the new center, selects it in the file tree (expanding its folders) and updates the side panel. Selecting in the tree or panel updates the graph, and Back works across all three.
-- **Zoom and pan:** drag to pan (also when starting on a node). Ctrl/⌘ + scroll or a trackpad pinch zooms around the cursor; plain scrolling zooms only once the graph has focus (after clicking it), so scrolling the page past the graph isn't hijacked. The −, + and Fit buttons work too, and with the graph focused `+`/`-` zoom, `0` fits and the arrow keys pan.
+- **Zoom and pan:** drag to pan with a mouse or pen (also when starting on a node). Ctrl/⌘ + scroll or a trackpad pinch zooms around the cursor. Plain scrolling always scrolls the page, even after clicking the graph, and shows a short "Ctrl + scroll to zoom" hint. On touch screens one finger scrolls the page and two fingers pan and pinch-zoom the graph. The −, + and Fit buttons work too, and with the graph focused `+`/`-` zoom, `0` fits and the arrow keys pan.
 - **Readable by default:** each side wraps into columns of up to 12 files. After 24 files a side shows a "+N more · Show all" node. The initial view doesn't zoom out below 65%; Fit shows everything.
 - **Edge styles:** green = imports the selected file, indigo = imported by it, amber two-way = both (a cycle, listed first so it's never hidden), dashed = type-only. Nodes are labeled `alias` or `type`; gray file icons mark files whose own imports weren't analyzed (e.g. `.css`, `.json`, `.js`).
 - Layout and viewport math live in `src/lib/graph/focus-graph.ts` (pure, unit-tested). Rendering is plain HTML nodes over an SVG edge layer, with no graph library.
