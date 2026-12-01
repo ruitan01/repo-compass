@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import { describeFile, recommendStartingPoints, suggestNextFiles, type FileGuidance, type StartingPoint } from "@/lib/analysis/file-guidance";
 import type { AliasConfigSummary, ImportAnalysis, ImportRef } from "@/lib/analysis/types";
 import type { GitHubErrorCode } from "@/lib/github/types";
+import { EXPLAIN, ExplainButton, ExplainText, useExplain } from "./Explain";
 import { formatBytes } from "./FileTree";
 import { AlertIcon, ArrowLeftIcon, ExternalIcon, FileIcon, SpinnerIcon } from "./icons";
 
@@ -85,11 +86,30 @@ function Overview({
     );
   }
 
+  return <AnalysisOverview data={data} start={start} onNavigate={onNavigate} />;
+}
+
+function AnalysisOverview({
+  data,
+  start,
+  onNavigate,
+}: {
+  data: ImportAnalysis;
+  start: StartingPoint[];
+  onNavigate: (path: string) => void;
+}) {
   const s = data.stats;
+  const help = useExplain();
   return (
     <div className="space-y-5 px-5 py-5">
       <div>
-        <h2 className="text-sm font-semibold text-slate-900">Import analysis</h2>
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-sm font-semibold text-slate-900">Import analysis</h2>
+          <ExplainButton label="What can import analysis detect?" {...help} />
+        </div>
+        <ExplainText id={help.id} open={help.open}>
+          {EXPLAIN.limits}
+        </ExplainText>
         <p className="mt-1 text-sm text-slate-600">Select a file in the tree to see what it imports and what imports it.</p>
       </div>
       <dl className="grid grid-cols-2 gap-2">
@@ -135,7 +155,7 @@ function AliasConfigs({
 }) {
   if (configs.length === 0) return null;
   return (
-    <Section title="Path aliases">
+    <Section title="Path aliases" explain={EXPLAIN.alias}>
       <p className="px-2 pb-1 text-xs text-slate-500">
         {resolved.toLocaleString()} imports resolved through tsconfig <span className="font-mono">paths</span> /{" "}
         <span className="font-mono">baseUrl</span>.
@@ -262,7 +282,7 @@ function AnalyzedFile({
     return (
       <>
         <ImportsList refs={refs ?? []} lineUrl={lineUrl} onNavigate={onNavigate} />
-        <Section title="Imported by" count={importers.length}>
+        <Section title="Imported by" count={importers.length} explain={EXPLAIN.importedBy}>
           {importers.length === 0 ? (
             <Empty>
               {data.stats.overLimit > 0 || data.treeTruncated
@@ -283,7 +303,7 @@ function AnalyzedFile({
       {/* Packages and unresolved imports are still useful for an isolated file. */}
       {guidance.kind === "isolated" && refs && <ImportsList refs={refs} lineUrl={lineUrl} onNavigate={onNavigate} hideInternal />}
       {importers.length > 0 && (
-        <Section title="Imported by" count={importers.length}>
+        <Section title="Imported by" count={importers.length} explain={EXPLAIN.importedBy}>
           {importers.map((p) => (
             <FileLink key={p} path={p} onNavigate={onNavigate} />
           ))}
@@ -369,7 +389,7 @@ function ImportsList({
 
   return (
     <>
-      {!hideInternal && <Section title="Imports" count={internal.length}>
+      {!hideInternal && <Section title="Imports" count={internal.length} explain={EXPLAIN.imports}>
         {internal.length === 0 ? (
           <Empty>No imports of other repository files were detected in this file.</Empty>
         ) : (
@@ -387,10 +407,7 @@ function ImportsList({
       </Section>}
 
       {unresolved.length > 0 && (
-        <Section title="Unresolved" count={unresolved.length}>
-          <p className="px-2 pb-1 text-xs text-slate-500">
-            Relative imports or path aliases that don&apos;t match a file in the repository (e.g. generated files).
-          </p>
+        <Section title="Unresolved" count={unresolved.length} explain={EXPLAIN.unresolved}>
           {unresolved.map((r) => (
             <div key={r.specifier} className="flex items-center gap-2 px-2 py-1 font-mono text-xs text-slate-700">
               <span className="truncate">{r.specifier}</span>
@@ -402,7 +419,7 @@ function ImportsList({
       )}
 
       {external.length > 0 && (
-        <Section title="Packages" count={external.length}>
+        <Section title="Packages" count={external.length} explain={EXPLAIN.packages}>
           <div className="flex flex-wrap gap-1.5 px-2 pt-0.5">
             {external.map((r) => (
               <a
@@ -418,9 +435,6 @@ function ImportsList({
               </a>
             ))}
           </div>
-          <p className="px-2 pt-2 text-xs text-slate-500">
-            Imports that aren&apos;t relative and don&apos;t match a tsconfig alias. Workspace packages aren&apos;t resolved yet.
-          </p>
         </Section>
       )}
     </>
@@ -494,17 +508,37 @@ function LineLink({ n, href }: { n: number; href: string }) {
   );
 }
 
-function Section({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+function Section({
+  title,
+  count,
+  explain,
+  children,
+}: {
+  title: string;
+  count?: number;
+  /** Optional "What does this mean?" text, shown with a ? button next to the heading. */
+  explain?: ReactNode;
+  children: ReactNode;
+}) {
+  const help = useExplain();
   return (
     <section>
-      <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-        {title}
-        {count !== undefined && (
-          <span className="rounded-full bg-slate-200/80 px-1.5 py-px text-[11px] font-medium normal-case tracking-normal text-slate-600">
-            {count}
-          </span>
-        )}
-      </h3>
+      <div className="mb-1.5 flex items-center gap-1.5">
+        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          {title}
+          {count !== undefined && (
+            <span className="rounded-full bg-slate-200/80 px-1.5 py-px text-[11px] font-medium normal-case tracking-normal text-slate-600">
+              {count}
+            </span>
+          )}
+        </h3>
+        {explain && <ExplainButton label={`What does \u201c${title}\u201d mean?`} {...help} />}
+      </div>
+      {explain && (
+        <ExplainText id={help.id} open={help.open}>
+          {explain}
+        </ExplainText>
+      )}
       <div className="-mx-2 space-y-0.5">{children}</div>
     </section>
   );

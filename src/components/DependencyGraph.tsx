@@ -21,6 +21,7 @@ import {
   type Side,
   type Viewport,
 } from "@/lib/graph/focus-graph";
+import { EXPLAIN, ExplainButton, ExplainPopover, useExplain } from "./Explain";
 import type { AnalysisState } from "./ImportPanel";
 import { FileIcon, FitIcon, GraphIcon, MinusIcon, PlusIcon, SpinnerIcon } from "./icons";
 
@@ -479,24 +480,73 @@ function Canvas({
 }
 
 function Legend() {
+  const help = useExplain();
   return (
-    <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-white/90 px-2.5 py-1.5 text-[11px] text-slate-600 shadow-sm backdrop-blur">
-      <LegendItem color={EDGE_COLORS.importers.active}>imported by</LegendItem>
-      <LegendItem color={EDGE_COLORS.imports.active}>imports</LegendItem>
-      <LegendItem color={EDGE_COLORS.cycle.active}>both (cycle)</LegendItem>
-      <LegendItem color="#94a3b8" dashed>
-        type-only
-      </LegendItem>
+    <div className="relative" data-no-pan>
+      <ExplainPopover
+        {...help}
+        className="absolute bottom-full left-0 mb-2 max-h-[calc(var(--graph-h)-7rem)] w-[min(24rem,calc(100vw-5rem))] overflow-y-auto"
+      >
+        <GraphHelp />
+      </ExplainPopover>
+      <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-white/90 px-2.5 py-1.5 text-[11px] text-slate-600 shadow-sm backdrop-blur">
+        <LegendItem color={EDGE_COLORS.importers.active}>imported by</LegendItem>
+        <LegendItem color={EDGE_COLORS.imports.active}>imports</LegendItem>
+        <LegendItem color={EDGE_COLORS.cycle.active}>both (cycle)</LegendItem>
+        <LegendItem color="#94a3b8" dashed>
+          type-only
+        </LegendItem>
+        <ExplainButton label="How to read this graph" className="-my-0.5 -mr-1" {...help} />
+      </div>
     </div>
+  );
+}
+
+/** "How to read this graph": the legend's terms plus the analysis limits. */
+function GraphHelp() {
+  const rows: Array<[ReactNode, string, ReactNode]> = [
+    [<LegendSwatch key="i" color={EDGE_COLORS.importers.active} />, "Imported by (left)", EXPLAIN.importedBy],
+    [<LegendSwatch key="o" color={EDGE_COLORS.imports.active} />, "Imports (right)", "Repository files the selected file imports."],
+    [<LegendSwatch key="c" color={EDGE_COLORS.cycle.active} />, "Both (cycle)", EXPLAIN.cycle],
+    [<LegendSwatch key="t" color="#94a3b8" dashed />, "Type-only", EXPLAIN.typeOnly],
+    [<span key="a" className="rounded border border-slate-200 bg-slate-100 px-1 text-[10px] font-medium text-slate-500">alias</span>, "Alias", EXPLAIN.alias],
+    [<FileIcon key="f" className="text-slate-300" width={14} height={14} />, "Gray file icon", "A file whose own imports weren't analyzed, such as CSS, JSON or JavaScript."],
+  ];
+  return (
+    <>
+      <p className="font-semibold text-slate-900">How to read this graph</p>
+      <p className="mt-1">
+        The selected file is in the middle. Click any file to move the center to it. Arrows point from the importing file
+        to the file it imports.
+      </p>
+      <dl className="mt-2.5 space-y-2">
+        {rows.map(([icon, term, text]) => (
+          <div key={term} className="grid grid-cols-[1.5rem_1fr] items-start gap-x-2">
+            <dt className="col-span-2 flex items-center gap-2 font-medium text-slate-900">
+              <span className="flex w-6 justify-center">{icon}</span>
+              {term}
+            </dt>
+            <dd className="col-start-2">{text}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 border-t border-slate-100 pt-2.5 text-slate-600">{EXPLAIN.limits}</p>
+    </>
+  );
+}
+
+function LegendSwatch({ color, dashed }: { color: string; dashed?: boolean }) {
+  return (
+    <svg width="18" height="6" aria-hidden>
+      <line x1="1" y1="3" x2="17" y2="3" stroke={color} strokeWidth="2" strokeDasharray={dashed ? "4 3" : undefined} />
+    </svg>
   );
 }
 
 function LegendItem({ color, dashed, children }: { color: string; dashed?: boolean; children: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <svg width="18" height="6" aria-hidden>
-        <line x1="1" y1="3" x2="17" y2="3" stroke={color} strokeWidth="2" strokeDasharray={dashed ? "4 3" : undefined} />
-      </svg>
+      <LegendSwatch color={color} dashed={dashed} />
       {children}
     </span>
   );
@@ -754,6 +804,7 @@ function usePanZoom(layout: FocusLayout) {
 
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 || e.pointerType === "touch" || start) return;
+      if ((e.target as Element | null)?.closest?.("[data-no-pan]")) return;
       start = { id: e.pointerId, x: e.clientX, y: e.clientY, v: viewportRef.current };
       dragged.current = false;
     };
