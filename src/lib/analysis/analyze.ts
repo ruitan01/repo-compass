@@ -60,9 +60,12 @@ async function runAnalysis(repo: RepoRef, commit: string): Promise<ImportAnalysi
     return {
       ...base,
       status: "unsupported",
-      message: hasJs
-        ? "This repository has no TypeScript source files. Import analysis currently supports .ts, .tsx, .mts and .cts files; JavaScript support is planned."
-        : "This repository has no TypeScript source files to analyze.",
+      // With a truncated tree, TypeScript files could be in the part GitHub didn't return.
+      message:
+        (tree.truncated
+          ? "No TypeScript source files were found in the part of the file tree GitHub returned (it's too large to list in full)."
+          : "This repository has no TypeScript source files.") +
+        (hasJs ? " Import analysis currently supports .ts, .tsx, .mts and .cts files; JavaScript support is planned." : ""),
       aliasConfigs: [],
       stats: {
         sourceFiles: 0,

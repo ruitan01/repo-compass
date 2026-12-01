@@ -104,6 +104,10 @@ test("unsupported repositories explain that there's no dependency graph", () => 
   const g = describeFile("README.md", analysis({ status: "unsupported", imports: {}, importedBy: {} }));
   assert.equal(g.kind, "not_analyzed");
   assert.match(g.message, /no TypeScript source files/);
+  // With a truncated tree it doesn't claim there are none at all.
+  const partial = describeFile("README", analysis({ status: "unsupported", imports: {}, importedBy: {}, treeTruncated: true }));
+  assert.match(partial.message, /part of this repository's file tree that GitHub returned/);
+  assert.doesNotMatch(partial.message, /has no TypeScript/);
 });
 
 test("suggests nearby analyzed files, then the README and most-imported files", () => {

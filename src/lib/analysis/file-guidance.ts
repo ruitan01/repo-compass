@@ -78,7 +78,10 @@ export function describeFile(path: string, data: ImportAnalysis): FileGuidance {
         kind: "not_analyzed",
         title: label,
         message:
-          "This repository has no TypeScript source files, so Repo Compass can't map its dependencies. You can still browse the files and read them on GitHub.",
+          (data.treeTruncated
+            ? "No TypeScript source files were found in the part of this repository's file tree that GitHub returned, so Repo Compass can't map its dependencies."
+            : "This repository has no TypeScript source files, so Repo Compass can't map its dependencies.") +
+          " You can still browse the files and preview them.",
       };
     case "skipped":
       title = status.reason === "too_large" ? "Not analyzed: file too large" : "Not analyzed: download failed";

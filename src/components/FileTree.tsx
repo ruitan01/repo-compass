@@ -14,6 +14,8 @@ interface FileTreeProps {
   onFilterChange: (filter: FileFilter) => void;
   /** Null when no search or filter is active. */
   result: FilterResult | null;
+  /** GitHub returned only part of the tree, so counts cover only the loaded files. */
+  treeTruncated?: boolean;
   onToggleDir: (path: string) => void;
   onSelectFile: (path: string) => void;
   onExpandAll: () => void;
@@ -27,6 +29,7 @@ export function FileTree({
   filter,
   onFilterChange,
   result,
+  treeTruncated = false,
   onToggleDir,
   onSelectFile,
   onExpandAll,
@@ -137,7 +140,7 @@ export function FileTree({
             {active && (
               <>
                 <span className="tabular-nums">
-                  {result.matched.toLocaleString()} of {result.total.toLocaleString()} files
+                  {result.matched.toLocaleString()} of {result.total.toLocaleString()} {treeTruncated ? "loaded files" : "files"}
                 </span>
                 <button type="button" onClick={clear} className="font-medium text-indigo-700 hover:underline">
                   Clear

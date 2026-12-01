@@ -107,7 +107,16 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
             </Pill>
             {data.entries.length > 0 && (
               <Pill>
-                {stats.files.toLocaleString()} files · {stats.dirs.toLocaleString()} folders
+                {data.truncated ? (
+                  // GitHub cut the tree short: these are only the files it returned.
+                  <span title="GitHub returned only part of this repository's file tree">
+                    {stats.files.toLocaleString()}+ files · {stats.dirs.toLocaleString()}+ folders (partial)
+                  </span>
+                ) : (
+                  <>
+                    {stats.files.toLocaleString()} files · {stats.dirs.toLocaleString()} folders
+                  </>
+                )}
               </Pill>
             )}
           </div>
@@ -148,6 +157,7 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
             filter={filter}
             onFilterChange={setFilter}
             result={filterResult}
+            treeTruncated={data.truncated}
             onToggleDir={toggleDir}
             onSelectFile={navigate}
             onExpandAll={() => updateShownExpanded((prev) => new Set([...prev, ...collectDirPaths(shownRoot)]))}
