@@ -2,7 +2,18 @@
 
 A visual codebase onboarding tool that helps students and junior developers understand unfamiliar GitHub repositories. Built for MPCS 51238 (Design, Build, Ship).
 
-> **Status: v1.** Accounts, saved repositories and AI features are not part of v1.
+> **Status: v2** (second round of human testing still pending; issue #10). Accounts, saved repositories and AI features are not part of the project.
+
+**Live site:** https://repo-compass-b65e.vercel.app
+
+## Project documents
+
+- [What changed from v1 to v2](WHAT_CHANGED.md): the changes and the feedback behind them (human v1 feedback kept separate from agent-assisted testing).
+- [Final security pass](SECURITY_PASS.md): independent review, findings, fixes, verification and remaining risks.
+- [v2 plan](V2_PLAN.md), based on v1 user testing.
+- [Design review](docs/DESIGN_REVIEW.md) and [agent-assisted usability walkthrough](docs/V2_USABILITY_WALKTHROUGH.md) (AI assistant, not real users).
+- [User testing protocol](docs/USER_TESTING_PROTOCOL.md) for the pending human tests.
+- [v2 issue specs](docs/v2-issues/).
 
 ## Features
 
@@ -118,6 +129,16 @@ The graph is centered on the selected file: the files that import it on the left
 
 `src/lib/cache.ts` is a small in-memory LRU cache of promises. Concurrent requests share one fetch, and failed requests are never cached. Commit-addressed data (trees, analysis results) is cached for hours because it never changes. Repository metadata and branch heads are cached for 1–5 minutes. The cache is per server instance and resets on restart.
 
+Every route checks that the repository is public (`getRepoSummary`, cached for 5 minutes) **before** returning any cached tree, analysis or preview, so a repository that turns private is refused within 5 minutes.
+
+Availability safeguards (`src/lib/github/client.ts`, `src/lib/analysis/analyze.ts`):
+
+- "Not found" answers (missing, private or internal repositories; commits not in the repository) are remembered for 2 minutes, at most 500 entries.
+- After GitHub reports the API rate limit as exhausted, no API calls are made until the reset time (at most 15 minutes).
+- At most 4 uncached import analyses run at once; more return `busy` (503) and can be retried.
+
+These live in each server instance's memory. **They are not a global rate limit:** on Vercel, every function instance has its own counters, and they reset when an instance starts. For a public deployment under abuse, add a rate-limiting rule in the Vercel Firewall.
+
 ### API
 
 `GET /api/repo/tree?repo=<url or owner/name>`
@@ -169,9 +190,11 @@ How the preview endpoint is locked down (`src/lib/preview/`):
 - **Size limit of 256 KiB:** files larger than that by the tree's size are refused without downloading. The download itself is streamed and cancelled as soon as it passes 256 KiB.
 - **Binary files are refused** by extension (images, fonts, archives, …) and by content (a NUL byte or invalid UTF-8).
 - **No credentials upstream:** file content comes from raw.githubusercontent.com with no token. The GitHub token is only used for the repository and tree API calls, and is never included in responses or logs.
-- **Caching:** successful results are cached in memory per `repo@commit:path` (40 entries) and sent with `Cache-Control: private, max-age=3600, immutable`, since they're pinned to a commit. Errors are never cached (`no-store`).
+- **Caching:** successful results are cached in memory per `repo@commit:path` (40 entries; the path stays case-sensitive). The public-only check runs before every cache lookup. Responses are sent with `Cache-Control: private, max-age=300`, matching the 5-minute visibility check, so shared caches never keep them. Errors are never cached (`no-store`).
 
-Error codes (all endpoints): `invalid_input` (400), `not_found` (404), `rate_limited` (429), `unauthorized`, `upstream_error`, `network_error` (502).
+Error codes (all endpoints): `invalid_input` (400), `not_found` (404), `rate_limited` (429), `unauthorized`, `upstream_error`, `network_error` (502), `busy` (503, imports only).
+
+Security headers (`next.config.ts`, every response): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and a limited CSP (`frame-ancestors`, `object-src`, `base-uri`, `form-action`). `X-Powered-By` is off. There is no `script-src` policy yet (see [SECURITY_PASS.md](SECURITY_PASS.md)).
 
 Accepted input formats: `https://github.com/owner/repo`, `github.com/owner/repo`, `…/repo.git`, `git@github.com:owner/repo.git`, URLs with extra path such as `/tree/main/src` (the extra path is ignored for now), and `owner/repo`.
 
@@ -201,7 +224,8 @@ src/
       tsconfig.ts             Pure: tsconfig parsing, extends/references, baseUrl/paths resolver
       sources.ts              Which files are analyzed and in what order (client-safe)
       types.ts                Shared analysis types
-    cache.ts                  In-memory LRU promise cache with TTL
+    cache.ts                  In-memory LRU promise cache with TTL, expiring map, concurrency limit
+    log.ts                    Log-safe error descriptions (name and message only)
     github/
       client.ts               Server-only GitHub API access, error mapping, caching
       parse.ts                URL / owner-name parsing (shared by client and server)
@@ -209,7 +233,10 @@ src/
       index.ts                Server entry point
     graph/focus-graph.ts      Pure: neighbors of a file, graph layout, pan/zoom math
     file-tree.ts              Flat path list → nested sorted tree
-tests/                        Unit tests (parsing, tree building, import analysis, path aliases, graph layout, cache)
+tests/                        Unit tests (parsing, tree building, import analysis, path aliases, graph layout, cache,
+                              and security regressions against a fake GitHub in security.test.ts)
+tests/support/server-only.mjs Lets Node's test runner load server-only modules
+.claude/settings.json         Claude Code deny rules for .env and .env.* files (see SECURITY_PASS.md)
 ```
 
 All GitHub access lives in `src/lib/github/`. `client.ts` and `analysis/analyze.ts` import `server-only`, so the build fails if either is ever imported into client code. The TypeScript compiler is never shipped to the browser.
@@ -278,4 +305,5 @@ Supporting private code safely needs more than a token with more permissions:
 - GitHub truncates recursive trees for very large repositories (e.g. `torvalds/linux`). The UI shows a warning when that happens.
 - Import analysis covers TypeScript files and relative + tsconfig-alias imports (see above). Large repositories are analyzed only partially, and the panel says so.
 - The cache is in memory and per server instance; on Vercel each function instance starts cold, so the first analysis of a repository takes a few seconds.
+- Availability safeguards are per instance, not a global rate limit, and caches are bounded by entry count rather than bytes (see [SECURITY_PASS.md](SECURITY_PASS.md)).
 - The graph shows direct neighbors only (one hop in each direction).

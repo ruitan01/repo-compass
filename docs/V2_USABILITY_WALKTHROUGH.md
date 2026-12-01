@@ -50,4 +50,4 @@ Not an app issue: one keyboard "Return" press sent by the browser automation too
 
 - **Human testing (second round):** at least two people, using `docs/USER_TESTING_PROTOCOL.md`. Findings 3 and 4 are the main things to watch, along with whether the new side buttons are noticed.
 - A touch check on a physical phone (pinch, two-finger pan, side buttons).
-- The independent security review, in a fresh session.
+- ~~The independent security review, in a fresh session~~: done; see [`SECURITY_PASS.md`](../SECURITY_PASS.md).
