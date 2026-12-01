@@ -81,6 +81,7 @@ function analysis(overrides: Partial<ImportAnalysis> = {}): ImportAnalysis {
     aliasConfigs: [],
     limits: { maxFiles: 800, maxFileBytes: 262144, maxTotalBytes: 12582912 },
     treeTruncated: false,
+    packageEntries: [],
     ...overrides,
   };
 }

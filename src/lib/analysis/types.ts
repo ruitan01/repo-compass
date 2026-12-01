@@ -57,6 +57,16 @@ export interface AliasConfigSummary {
   paths: Array<{ pattern: string; targets: string[] }>;
 }
 
+/** An entry target from the root package.json, as written. */
+export interface PackageEntry {
+  /** "exports", "main", "module", "bin", "types" or "typings". */
+  field: string;
+  /** e.g. "./dist/index.js". */
+  target: string;
+  /** Not written in package.json: Node's default ("main" → index.js) when neither "main" nor "exports" is set. */
+  implied?: boolean;
+}
+
 export interface ImportAnalysis {
   /** "unsupported" when the repository has no TypeScript sources to analyze. */
   status: "ok" | "unsupported";
@@ -77,6 +87,8 @@ export interface ImportAnalysis {
   limits: AnalysisLimits;
   /** The GitHub tree was truncated, so some files (and import targets) may be missing. */
   treeTruncated: boolean;
+  /** Entry points declared in the root package.json (unresolved; empty if there is none). */
+  packageEntries: PackageEntry[];
 }
 
 export type ImportAnalysisResponse =

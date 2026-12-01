@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { describeFile, suggestNextFiles, type FileGuidance } from "@/lib/analysis/file-guidance";
+import { describeFile, recommendStartingPoints, suggestNextFiles, type FileGuidance, type StartingPoint } from "@/lib/analysis/file-guidance";
 import type { AliasConfigSummary, ImportAnalysis, ImportRef } from "@/lib/analysis/types";
 import type { GitHubErrorCode } from "@/lib/github/types";
 import { formatBytes } from "./FileTree";
@@ -40,20 +40,26 @@ export function ImportPanel(props: ImportPanelProps) {
         ) : selectedPath ? (
           <FileDetails {...props} path={selectedPath} />
         ) : (
-          <Overview analysis={analysis} onNavigate={props.onNavigate} />
+          <Overview analysis={analysis} filePaths={props.filePaths} onNavigate={props.onNavigate} />
         )}
       </div>
     </aside>
   );
 }
 
-function Overview({ analysis, onNavigate }: { analysis: AnalysisState; onNavigate: (path: string) => void }) {
-  const mostImported = useMemo(() => {
-    if (analysis.status !== "ready") return [];
-    return Object.entries(analysis.data.importedBy)
-      .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
-      .slice(0, 6);
-  }, [analysis]);
+function Overview({
+  analysis,
+  filePaths,
+  onNavigate,
+}: {
+  analysis: AnalysisState;
+  filePaths: readonly string[];
+  onNavigate: (path: string) => void;
+}) {
+  const start = useMemo(
+    () => (analysis.status === "ready" ? recommendStartingPoints(analysis.data, filePaths) : []),
+    [analysis, filePaths],
+  );
 
   if (analysis.status === "loading") {
     return (
@@ -69,7 +75,14 @@ function Overview({ analysis, onNavigate }: { analysis: AnalysisState; onNavigat
 
   const { data } = analysis;
   if (data.status === "unsupported") {
-    return <PanelMessage title="Import analysis unavailable">{data.message}</PanelMessage>;
+    return (
+      <>
+        <PanelMessage title="Import analysis unavailable">{data.message}</PanelMessage>
+        <div className="px-5 pb-5">
+          <WhereToStart items={start} onNavigate={onNavigate} />
+        </div>
+      </>
+    );
   }
 
   const s = data.stats;
@@ -84,15 +97,28 @@ function Overview({ analysis, onNavigate }: { analysis: AnalysisState; onNavigat
         <Stat label="Internal imports" value={s.internalEdges.toLocaleString()} />
       </dl>
       <Notes data={data} />
-      {mostImported.length > 0 && (
-        <Section title="Most imported files">
-          {mostImported.map(([path, importers]) => (
-            <FileLink key={path} path={path} onNavigate={onNavigate} meta={`${importers.length}`} />
-          ))}
-        </Section>
-      )}
+      <WhereToStart items={start} onNavigate={onNavigate} />
       <AliasConfigs configs={data.aliasConfigs} resolved={s.aliasResolved} onNavigate={onNavigate} />
     </div>
+  );
+}
+
+/** A short reading list: README, package.json entry points, most-imported sources. */
+function WhereToStart({ items, onNavigate }: { items: StartingPoint[]; onNavigate: (path: string) => void }) {
+  if (items.length === 0) return null;
+  return (
+    <Section title="Where to start">
+      <p className="px-2 pb-1 text-xs text-slate-500">
+        A suggested reading order, based on the README, package.json and how often files are imported.
+      </p>
+      <ol>
+        {items.map((s) => (
+          <li key={s.path}>
+            <FileLink path={s.path} note={s.reason} onNavigate={onNavigate} />
+          </li>
+        ))}
+      </ol>
+    </Section>
   );
 }
 

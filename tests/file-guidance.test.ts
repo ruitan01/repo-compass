@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeFile, suggestNextFiles } from "../src/lib/analysis/file-guidance.ts";
+import { describeFile, recommendStartingPoints, suggestNextFiles } from "../src/lib/analysis/file-guidance.ts";
 import type { ImportAnalysis, ImportRef } from "../src/lib/analysis/types.ts";
 
 const ref = (specifier: string, resolved: string | null): ImportRef => ({
@@ -44,6 +44,7 @@ function analysis(overrides: Partial<ImportAnalysis> = {}): ImportAnalysis {
     aliasConfigs: [],
     limits: { maxFiles: 800, maxFileBytes: 262144, maxTotalBytes: 12582912 },
     treeTruncated: false,
+    packageEntries: [],
     ...overrides,
   };
 }
@@ -115,11 +116,8 @@ test("suggests nearby analyzed files, then the README and most-imported files", 
   );
   assert.equal(s.nearby[0].reason, "Same folder · imported by 4");
   assert.equal(s.nearby[3].reason, "Imports 1");
-  // Starting points skip files already suggested as nearby.
-  assert.deepEqual(s.start, [
-    { path: "README.md", reason: "The repository's README" },
-    { path: "src/styles.css", reason: "Imported by 1 file" },
-  ]);
+  // Starting points skip files already suggested as nearby (src/util.ts).
+  assert.deepEqual(s.start, [{ path: "README.md", reason: "The repository's README", kind: "readme" }]);
 
   // From a root document, the shallowest well-connected sources come first.
   const fromDocs = suggestNextFiles("AGENTS.md", analysis(), files);
@@ -134,7 +132,41 @@ test("suggests nearby analyzed files, then the README and most-imported files", 
 
   // Without analysis data, only the README is suggested.
   const none = suggestNextFiles("AGENTS.md", analysis({ status: "unsupported", imports: {}, importedBy: {} }), files);
-  assert.deepEqual(none, { nearby: [], start: [{ path: "README.md", reason: "The repository's README" }] });
+  assert.deepEqual(none, { nearby: [], start: [{ path: "README.md", reason: "The repository's README", kind: "readme" }] });
   // The README itself isn't suggested to itself.
   assert.deepEqual(suggestNextFiles("README.md", analysis({ status: "unsupported", imports: {}, importedBy: {} }), files).start, []);
+});
+
+test("where to start: README, verified package.json entries, then connected non-test sources", () => {
+  const files = ["README.md", "package.json", "src/index.ts", "src/core.ts", "src/util.ts", "src/lonely.ts", "src/deep/a.ts", "test/helpers.ts", "bin/cli.js"];
+  const data = analysis({
+    packageEntries: [
+      { field: "exports", target: "./dist/index.js" }, // → src/index.ts (build output mapped to source)
+      { field: "main", target: "./dist/index.cjs" }, // same file: not repeated
+      { field: "types", target: "./dist/missing.d.ts" }, // no such source: never recommended
+      { field: "bin", target: "./bin/cli.js" },
+    ],
+  });
+  assert.deepEqual(recommendStartingPoints(data, files), [
+    { path: "README.md", reason: "The repository's README", kind: "readme" },
+    { path: "src/index.ts", reason: 'Source of "exports" (dist/index.js) in package.json', kind: "entry" },
+    { path: "bin/cli.js", reason: 'Listed as "bin" in package.json', kind: "entry" },
+    // test/helpers.ts imports util too, but tests are never recommended; util has 4 importers.
+    { path: "src/util.ts", reason: "Imported by 4 analyzed files", kind: "hub" },
+  ]);
+  // Files imported by only one file aren't presented as highly connected.
+  assert.ok(!recommendStartingPoints(data, files).some((r) => r.path === "src/core.ts"));
+  // Limits and exclusions apply.
+  assert.equal(recommendStartingPoints(data, files, { limit: 2 }).length, 2);
+  assert.equal(recommendStartingPoints(data, files, { exclude: new Set(["README.md"]) })[0].path, "src/index.ts");
+});
+
+test("where to start works for unsupported repositories (README and Node's default entry)", () => {
+  const data = analysis({ status: "unsupported", imports: {}, importedBy: {}, packageEntries: [{ field: "main", target: "index.js", implied: true }] });
+  assert.deepEqual(recommendStartingPoints(data, ["Readme.md", "index.js", "lib/express.js"]), [
+    { path: "Readme.md", reason: "The repository's README", kind: "readme" },
+    { path: "index.js", reason: 'Default entry: package.json has no "main", so Node.js loads index.js', kind: "entry" },
+  ]);
+  // The implied index.js isn't redirected to another file.
+  assert.deepEqual(recommendStartingPoints(data, ["index.ts"]), []);
 });

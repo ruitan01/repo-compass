@@ -5,7 +5,8 @@
  * file roles are guessed.
  */
 import { categoryLabel, fileCategory, fileStatus, type FileCategory, type FileStatus } from "./file-kind.ts";
-import { isTestPath } from "./sources.ts";
+import { resolvePackageEntry, type ResolvedEntry } from "./package-entries.ts";
+import { isAnalyzableSource, isTestPath } from "./sources.ts";
 import type { ImportAnalysis } from "./types.ts";
 
 export interface FileGuidance {
@@ -185,20 +186,73 @@ export function suggestNextFiles(
     ({ path: p, reason: describe(p, dist === 0 && here.length > 0 ? "same folder" : undefined) }),
   );
 
-  // Starting points: the root README, then the most-imported non-test files.
-  const start: Suggestion[] = [];
-  const seen = new Set([path, ...nearby.map((s) => s.path)]);
-  const readme = filePaths.find((p) => !p.includes("/") && README_RE.test(p));
-  if (readme && !seen.has(readme)) {
-    start.push({ path: readme, reason: "The repository's README" });
-    seen.add(readme);
-  }
-  const popular = Object.entries(data.importedBy)
-    .filter(([p, by]) => by.length > 0 && !seen.has(p) && !isTestPath(p))
-    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
-  for (const [p, by] of popular) {
-    if (start.length >= limits.start) break;
-    start.push({ path: p, reason: `Imported by ${plural(by.length, "file")}` });
-  }
+  // General starting points, minus the selected file and nearby suggestions.
+  const start = recommendStartingPoints(data, filePaths, {
+    limit: limits.start,
+    exclude: new Set([path, ...nearby.map((s) => s.path)]),
+  });
   return { nearby, start };
+}
+
+// ---------------------------------------------------------------------------
+// Where to start
+
+export interface StartingPoint extends Suggestion {
+  kind: "readme" | "entry" | "hub";
+}
+
+/** Entry points recommended at most (packages with many exports would crowd out the rest). */
+const MAX_ENTRY_POINTS = 2;
+/** A "highly connected" file is imported by at least this many analyzed files. */
+const MIN_HUB_IMPORTERS = 2;
+
+/**
+ * A short, curated reading list for a repository: the root README, verified
+ * package.json entry points, then the most-imported non-test TypeScript
+ * sources. Every file exists in `filePaths`, appears once, and has a factual
+ * reason. Works without analysis data (unsupported repositories) too.
+ */
+export function recommendStartingPoints(
+  data: ImportAnalysis,
+  filePaths: readonly string[],
+  { limit = 5, exclude = new Set<string>() }: { limit?: number; exclude?: ReadonlySet<string> } = {},
+): StartingPoint[] {
+  const files = new Set(filePaths);
+  const seen = new Set(exclude);
+  const out: StartingPoint[] = [];
+  const push = (path: string, reason: string, kind: StartingPoint["kind"]) => {
+    if (out.length >= limit || seen.has(path)) return false;
+    seen.add(path);
+    out.push({ path, reason, kind });
+    return true;
+  };
+
+  const readme = filePaths.find((p) => !p.includes("/") && README_RE.test(p));
+  if (readme) push(readme, "The repository's README", "readme");
+
+  let entries = 0;
+  for (const entry of data.packageEntries ?? []) {
+    if (entries >= MAX_ENTRY_POINTS) break;
+    const resolved = resolvePackageEntry(entry, files);
+    if (!resolved || isTestPath(resolved.path)) continue;
+    // Node's implied index.js only applies to that exact file.
+    if (resolved.implied && resolved.path !== "index.js") continue;
+    if (push(resolved.path, entryReason(resolved), "entry")) entries++;
+  }
+
+  const hubs = Object.entries(data.importedBy)
+    .filter(([p, by]) => by.length >= MIN_HUB_IMPORTERS && isAnalyzableSource(p) && !isTestPath(p))
+    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  for (const [p, by] of hubs) {
+    if (out.length >= limit) break;
+    push(p, `Imported by ${plural(by.length, "analyzed file")}`, "hub");
+  }
+  return out;
+}
+
+function entryReason(e: ResolvedEntry): string {
+  if (e.implied) return `Default entry: package.json has no "main", so Node.js loads index.js`;
+  const target = e.target.replace(/^\.\//, "");
+  if (e.path === target) return `Listed as "${e.field}" in package.json`;
+  return `Source of "${e.field}" (${target}) in package.json`;
 }

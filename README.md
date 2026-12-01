@@ -12,6 +12,7 @@ A visual codebase onboarding tool that helps students and junior developers unde
 - **Interactive dependency graph** centered on the selected file: importers on the left, imports on the right, with type-only and two-way (cycle) dependencies marked. Click a node to move through the codebase; pan by dragging, zoom with Ctrl/⌘ + scroll, pinch or the toolbar. Scrolling over the graph scrolls the page.
 - **One shared selection** across the tree, graph and side panel, with Back history.
 - Clear loading, empty, error, rate-limit and "unsupported repository" states.
+- **Where to start:** a short reading list on the overview and in the empty graph: the root README, `package.json` entry points (`exports`, `main`, `bin`, …), and the TypeScript sources imported by the most analyzed files (tests excluded). Entry points are checked against the actual files, and build output such as `dist/index.js` is mapped back to its source (`src/index.ts`). If no matching file exists, the entry is skipped. Each item shows the reason it's listed. The root `package.json` is the only extra download (from raw.githubusercontent.com, so it doesn't count against the API rate limit).
 - **No dead ends:** selecting a file without dependencies explains why. It tells apart documentation, config and other non-TypeScript files, analyzed files with no repository imports ("No dependencies detected"), and files that weren't analyzed (too large, download failed, over the file limit). It also suggests nearby connected TypeScript files, the README and the most-imported files to open next. Wording and suggestions come from the analysis data and file names only (`src/lib/analysis/file-kind.ts`, `file-guidance.ts`).
 
 The original project proposal page is kept at [`index.html`](./index.html).
@@ -144,7 +145,8 @@ The graph is centered on the selected file: the files that import it on the left
     "stats": { "sourceFiles": 193, "analyzedFiles": 193, "skippedFiles": 0, "overLimit": 0, "internalEdges": 235,
                "unresolved": 0, "aliasResolved": 46, "configFiles": 9, "durationMs": 1889 },
     "limits": { "maxFiles": 800, "maxFileBytes": 262144, "maxTotalBytes": 12582912 },
-    "treeTruncated": false } }
+    "treeTruncated": false,
+    "packageEntries": [{ "field": "exports", "target": "./dist/index/index.mjs" }] } }
 ```
 
 Error codes (both endpoints): `invalid_input` (400), `not_found` (404), `rate_limited` (429), `unauthorized`, `upstream_error`, `network_error` (502).

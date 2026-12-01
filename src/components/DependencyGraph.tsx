@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { describeFile, suggestNextFiles, type FileGuidance } from "@/lib/analysis/file-guidance";
+import { describeFile, recommendStartingPoints, suggestNextFiles, type FileGuidance, type Suggestion } from "@/lib/analysis/file-guidance";
 import type { ImportAnalysis } from "@/lib/analysis/types";
 import {
   clampZoom,
@@ -55,7 +55,7 @@ export function DependencyGraph({ analysis, selectedPath, filePaths, onNavigate 
             {data && selectedPath && guidance ? (
               <FileFocusCard path={selectedPath} guidance={guidance} data={data} filePaths={filePaths} onNavigate={onNavigate} />
             ) : (
-              <GraphPlaceholder analysis={analysis} hasSelection={selectedPath !== null} onNavigate={onNavigate} />
+              <GraphPlaceholder analysis={analysis} hasSelection={selectedPath !== null} filePaths={filePaths} onNavigate={onNavigate} />
             )}
           </Canvas>
         </>
@@ -85,14 +85,7 @@ function FileFocusCard({
 }) {
   const suggestions = useMemo(() => {
     const { nearby, start } = suggestNextFiles(path, data, filePaths);
-    const picked = [...nearby.slice(0, 2), ...start, ...nearby.slice(2)].slice(0, MAX_FOCUS_SUGGESTIONS);
-    // Same-named files (e.g. several index.ts) get their parent folder as well.
-    const names = picked.map((s) => splitPath(s.path).name);
-    return picked.map((s) => {
-      const { name, dir } = splitPath(s.path);
-      const label = names.indexOf(name) !== names.lastIndexOf(name) && dir ? `${dir.slice(dir.lastIndexOf("/") + 1)}/${name}` : name;
-      return { ...s, label };
-    });
+    return [...nearby.slice(0, 2), ...start, ...nearby.slice(2)].slice(0, MAX_FOCUS_SUGGESTIONS);
   }, [path, data, filePaths]);
   const { name, dir } = splitPath(path);
   return (
@@ -106,24 +99,7 @@ function FileFocusCard({
       </div>
       <p className="mt-4 text-sm font-medium text-slate-800">{guidance.title}</p>
       <p className="mt-1 max-w-md text-sm text-slate-500 text-pretty">{guidance.message}</p>
-      {suggestions.length > 0 && (
-        <>
-          <p className="mt-5 text-xs font-medium text-slate-500">Where to go next</p>
-          <div className="mt-2 flex max-w-lg flex-wrap justify-center gap-1.5">
-            {suggestions.map((s) => (
-              <button
-                key={s.path}
-                type="button"
-                onClick={() => onNavigate(s.path)}
-                title={`${s.path} · ${s.reason}`}
-                className="max-w-[14rem] truncate rounded-full border border-slate-200 bg-white px-3 py-1 font-mono text-xs text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      <SuggestionChips title="Where to go next" suggestions={suggestions} onNavigate={onNavigate} />
     </div>
   );
 }
@@ -534,22 +510,62 @@ function Note({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Clickable file buttons with the reason in their tooltip. Same-named files
+ * (e.g. several index.ts) get their parent folder as well.
+ */
+function SuggestionChips({
+  title,
+  suggestions,
+  onNavigate,
+}: {
+  title: string;
+  suggestions: Suggestion[];
+  onNavigate: (path: string) => void;
+}) {
+  if (suggestions.length === 0) return null;
+  const names = suggestions.map((s) => splitPath(s.path).name);
+  return (
+    <>
+      <p className="mt-5 text-xs font-medium text-slate-500">{title}</p>
+      <div className="mt-2 flex max-w-lg flex-wrap justify-center gap-1.5">
+        {suggestions.map((s) => {
+          const { name, dir } = splitPath(s.path);
+          const label = names.indexOf(name) !== names.lastIndexOf(name) && dir ? `${dir.slice(dir.lastIndexOf("/") + 1)}/${name}` : name;
+          return (
+            <button
+              key={s.path}
+              type="button"
+              onClick={() => onNavigate(s.path)}
+              title={`${s.path} · ${s.reason}`}
+              className="max-w-[14rem] truncate rounded-full border border-slate-200 bg-white px-3 py-1 font-mono text-xs text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+const MAX_START_CHIPS = 4;
+
 function GraphPlaceholder({
   analysis,
   hasSelection,
+  filePaths,
   onNavigate,
 }: {
   analysis: AnalysisState;
   hasSelection: boolean;
+  filePaths: readonly string[];
   onNavigate: (path: string) => void;
 }) {
-  const suggestions = useMemo(() => {
-    if (analysis.status !== "ready") return [];
-    return Object.entries(analysis.data.importedBy)
-      .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
-      .slice(0, 3)
-      .map(([path]) => path);
-  }, [analysis]);
+  const start = useMemo(
+    () => (analysis.status === "ready" ? recommendStartingPoints(analysis.data, filePaths, { limit: MAX_START_CHIPS }) : []),
+    [analysis, filePaths],
+  );
 
   let body: ReactNode;
   if (analysis.status === "loading") {
@@ -563,27 +579,18 @@ function GraphPlaceholder({
   } else if (analysis.status === "none") {
     body = "This repository has no files yet.";
   } else if (analysis.data.status === "unsupported") {
-    body = analysis.data.message ?? "Import analysis isn't available for this repository.";
+    body = (
+      <>
+        <p>{analysis.data.message ?? "Import analysis isn't available for this repository."}</p>
+        <SuggestionChips title="Where to start" suggestions={start} onNavigate={onNavigate} />
+      </>
+    );
   } else if (!hasSelection) {
     body = (
       <>
         <p className="font-medium text-slate-800">Select a file to center the graph on it</p>
         <p className="mt-1">You&apos;ll see what it imports on the right and what imports it on the left.</p>
-        {suggestions.length > 0 && (
-          <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-            {suggestions.map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => onNavigate(p)}
-                title={p}
-                className="max-w-[14rem] truncate rounded-full border border-slate-200 bg-white px-3 py-1 font-mono text-xs text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
-              >
-                {splitPath(p).name}
-              </button>
-            ))}
-          </div>
-        )}
+        <SuggestionChips title="Where to start" suggestions={start} onNavigate={onNavigate} />
       </>
     );
   }

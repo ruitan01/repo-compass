@@ -4,6 +4,7 @@ import { HOUR, PromiseCache } from "../cache";
 import { getFileText, getTreeAtCommit } from "../github";
 import type { RepoRef } from "../github/types";
 import { buildImportGraph } from "./imports";
+import { readPackageEntries } from "./package-entries";
 import { isAnalyzableSource, sourcePriority } from "./sources";
 import { createModuleResolver, findNearestConfig, isConfigFile, parseTsconfig, resolveConfigReference, type RawTsconfig } from "./tsconfig";
 import type { AliasConfigSummary, AnalysisLimits, ImportAnalysis, SkipReason } from "./types";
@@ -18,6 +19,7 @@ const FETCH_CONCURRENCY = 16;
 const MAX_CONFIG_FILES = 60;
 const MAX_CONFIG_BYTES = 64 * 1024;
 const MAX_ALIAS_CONFIGS_SHOWN = 20;
+const MAX_PACKAGE_JSON_BYTES = 256 * 1024;
 
 // Results are addressed by commit SHA, so they never go stale.
 const analysisCache = new PromiseCache<ImportAnalysis>(30);
@@ -38,6 +40,11 @@ async function runAnalysis(repo: RepoRef, commit: string): Promise<ImportAnalysi
     .filter((f) => isAnalyzableSource(f.path))
     .sort((a, b) => sourcePriority(a.path) - sourcePriority(b.path) || a.path.localeCompare(b.path));
 
+  // Root package.json entry points, for "Where to start". One raw download, no API call.
+  const pkg = files.find((f) => f.path === "package.json");
+  const pkgText = pkg && (pkg.size ?? 0) <= MAX_PACKAGE_JSON_BYTES ? await getFileText(repo, commit, pkg.path) : null;
+  const packageEntries = pkgText ? readPackageEntries(pkgText) : [];
+
   const base = {
     commit,
     imports: {},
@@ -45,6 +52,7 @@ async function runAnalysis(repo: RepoRef, commit: string): Promise<ImportAnalysi
     skipped: {},
     limits: LIMITS,
     treeTruncated: tree.truncated,
+    packageEntries,
   };
 
   if (sources.length === 0) {
