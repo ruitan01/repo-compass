@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ImportAnalysisResponse } from "@/lib/analysis/types";
+import { ancestors, filterEntries, isFilterActive, NO_FILTER, pruneTree, type FileFilter } from "@/lib/file-filter";
 import { buildFileTree, type FileNode } from "@/lib/file-tree";
 import type { RepoTree } from "@/lib/github/types";
 import { DependencyGraph } from "./DependencyGraph";
@@ -12,7 +13,7 @@ import { BranchIcon, FolderIcon, StarIcon } from "./icons";
 /**
  * The result view for one repository at one commit: header, file tree,
  * dependency graph and import side panel, all sharing one selection. Mount it with a key of repo@commit so state resets
- * when a different repository is loaded.
+ * (including the file search and filters) when a different repository is loaded.
  */
 export function RepoWorkspace({ data }: { data: RepoTree }) {
   const { root, stats } = useMemo(() => buildFileTree(data.entries), [data.entries]);
@@ -24,12 +25,35 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
   const [history, setHistory] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
-  const reveal = (path: string) =>
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      for (let i = path.indexOf("/"); i !== -1; i = path.indexOf("/", i + 1)) next.add(path.slice(0, i));
-      return next.size === prev.size ? prev : next;
-    });
+  // File search and filters only change what the tree shows; the analysis,
+  // graph and panel always use the full repository.
+  const [filter, setFilter] = useState<FileFilter>(NO_FILTER);
+  const shownFilter = useDeferredValue(filter);
+  const filterResult = useMemo(
+    () => (isFilterActive(shownFilter) ? filterEntries(data.entries, shownFilter) : null),
+    [data.entries, shownFilter],
+  );
+  const shownRoot = useMemo(() => (filterResult ? pruneTree(root, filterResult.paths) : root), [filterResult, root]);
+
+  // While a text search opens folders automatically, open/closed state is
+  // kept separately, so clearing the search restores the user's own tree.
+  const searchKey = filterResult && filterResult.expand.length > 0 ? JSON.stringify(shownFilter) : null;
+  const [searchExpanded, setSearchExpanded] = useState<{ key: string; dirs: Set<string> } | null>(null);
+  const shownExpanded = useMemo(() => {
+    if (!searchKey || !filterResult) return expanded;
+    if (searchExpanded?.key === searchKey) return searchExpanded.dirs;
+    return new Set([...expanded, ...filterResult.expand]);
+  }, [searchKey, searchExpanded, expanded, filterResult]);
+  const updateShownExpanded = (fn: (prev: ReadonlySet<string>) => Set<string>) => {
+    if (searchKey) setSearchExpanded({ key: searchKey, dirs: fn(shownExpanded) });
+    else setExpanded((prev) => fn(prev));
+  };
+
+  const reveal = (path: string) => {
+    const withAncestors = (prev: ReadonlySet<string>) => new Set([...prev, ...ancestors(path)]);
+    setExpanded((prev) => (ancestors(path).every((d) => prev.has(d)) ? prev : withAncestors(prev)));
+    if (searchKey) setSearchExpanded({ key: searchKey, dirs: withAncestors(shownExpanded) });
+  };
 
   const navigate = (path: string) => {
     if (path === selected) return;
@@ -46,7 +70,7 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
   };
 
   const toggleDir = (path: string) =>
-    setExpanded((prev) => {
+    updateShownExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(path)) next.delete(path);
       else next.add(path);
@@ -107,13 +131,16 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
             <DependencyGraph analysis={analysis.state} selectedPath={selected} filePaths={filePaths} onNavigate={navigate} />
           </div>
           <FileTree
-            nodes={root}
-            expanded={expanded}
+            nodes={shownRoot}
+            expanded={shownExpanded}
             selectedPath={selected}
+            filter={filter}
+            onFilterChange={setFilter}
+            result={filterResult}
             onToggleDir={toggleDir}
             onSelectFile={navigate}
-            onExpandAll={() => setExpanded(new Set(collectDirPaths(root)))}
-            onCollapseAll={() => setExpanded(new Set())}
+            onExpandAll={() => updateShownExpanded((prev) => new Set([...prev, ...collectDirPaths(shownRoot)]))}
+            onCollapseAll={() => updateShownExpanded(() => new Set())}
           />
           <ImportPanel
             analysis={analysis.state}
