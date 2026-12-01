@@ -1,6 +1,7 @@
 import "server-only";
 
 import { HOUR, MINUTE, PromiseCache } from "../cache";
+import { readWithLimit } from "../preview/validate";
 import type { GitHubErrorCode, RepoRef, RepoSummary, RepoTree, TreeEntry } from "./types";
 
 const API_BASE = "https://api.github.com";
@@ -76,6 +77,10 @@ async function githubGet(path: string, repo: RepoRef, accept?: string): Promise<
       : " Try again later.";
     throw new GitHubError("rate_limited", `GitHub API rate limit reached.${when}`, 429);
   }
+  if (res.status === 422) {
+    // GitHub's answer for a commit SHA that doesn't exist in this repository.
+    throw new GitHubError("not_found", `That commit isn't part of "${fullName}".`, 404);
+  }
   if (res.status === 401) {
     throw new GitHubError("unauthorized", "Repo Compass's GitHub token was rejected by GitHub. If you run this deployment, check the GITHUB_TOKEN environment variable.", 502);
   }
@@ -93,6 +98,8 @@ interface GitHubRepoResponse {
   html_url: string;
   default_branch: string;
   stargazers_count: number;
+  private?: boolean;
+  visibility?: string;
 }
 
 interface GitHubTreeResponse {
@@ -106,6 +113,14 @@ export function getRepoSummary(repo: RepoRef): Promise<RepoSummary> {
     const res = await githubGet(repoPath(repo), repo);
     if (!res) throw new GitHubError("upstream_error", "GitHub returned an unexpected response.", 502);
     const body = (await res.json()) as GitHubRepoResponse;
+    // Public repositories only, even if the server token could read more.
+    if (body.private || (body.visibility && body.visibility !== "public")) {
+      throw new GitHubError(
+        "not_found",
+        `Repository "${repo.owner}/${repo.name}" was not found. Check the spelling — private repositories aren't supported yet.`,
+        404,
+      );
+    }
     return {
       owner: body.owner.login,
       name: body.name,
@@ -163,10 +178,7 @@ export async function getRepoTree(repo: RepoRef): Promise<RepoTree> {
  * callers can skip the file.
  */
 export async function getFileText(repo: RepoRef, commit: string, path: string): Promise<string | null> {
-  const url = `${RAW_BASE}/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/${commit}/${path
-    .split("/")
-    .map(encodeURIComponent)
-    .join("/")}`;
+  const url = rawUrl(repo, commit, path);
   try {
     const res = await fetch(url, {
       headers: { "User-Agent": "repo-compass" },
@@ -176,4 +188,41 @@ export async function getFileText(repo: RepoRef, commit: string, path: string): 
   } catch {
     return null;
   }
+}
+
+/** raw.githubusercontent.com URL for a file at a commit; every segment is encoded. */
+function rawUrl(repo: RepoRef, commit: string, path: string): string {
+  return `${RAW_BASE}/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/${encodeURIComponent(commit)}/${path
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/")}`;
+}
+
+/**
+ * Download a file's bytes at a commit from raw.githubusercontent.com, reading
+ * at most `maxBytes` (the stream is cancelled beyond that). Sends no
+ * credentials: raw files of public repositories need none. Throws GitHubError
+ * for network and upstream failures.
+ */
+export async function getFileBytes(
+  repo: RepoRef,
+  commit: string,
+  path: string,
+  maxBytes: number,
+): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; reason: "too_large" }> {
+  const res = await send(rawUrl(repo, commit, path), { headers: { "User-Agent": "repo-compass" }, redirect: "error" });
+  if (!res.ok || !res.body) {
+    await res.body?.cancel().catch(() => {});
+    throw new GitHubError(
+      res.status === 404 ? "not_found" : "upstream_error",
+      res.status === 404 ? "GitHub couldn't find this file at this commit." : `GitHub returned an unexpected error (HTTP ${res.status}).`,
+      res.status === 404 ? 404 : 502,
+    );
+  }
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await res.body.cancel().catch(() => {});
+    return { ok: false, reason: "too_large" };
+  }
+  return readWithLimit(res.body, maxBytes);
 }

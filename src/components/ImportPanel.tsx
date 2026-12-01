@@ -24,6 +24,8 @@ interface ImportPanelProps {
   filePaths: readonly string[];
   canGoBack: boolean;
   onBack: () => void;
+  /** Open the read-only file preview. */
+  onPreview: (path: string) => void;
   onNavigate: (path: string) => void;
   onRetry: () => void;
 }
@@ -215,6 +217,7 @@ function FileDetails({
   canGoBack,
   onBack,
   onNavigate,
+  onPreview,
 }: ImportPanelProps & { path: string }) {
   const slash = path.lastIndexOf("/");
   const name = path.slice(slash + 1);
@@ -232,14 +235,19 @@ function FileDetails({
           >
             <ArrowLeftIcon width={13} height={13} /> Back
           </button>
-          <a
-            href={`${blobBase}/${encodePath(path)}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
-          >
-            View on GitHub <ExternalIcon width={12} height={12} />
-          </a>
+          <div className="flex items-center gap-2.5">
+            <button type="button" onClick={() => onPreview(path)} className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50">
+              Preview file
+            </button>
+            <a
+              href={`${blobBase}/${encodePath(path)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
+            >
+              GitHub <ExternalIcon width={12} height={12} />
+            </a>
+          </div>
         </div>
         <h2 className="mt-1.5 break-all font-mono text-sm font-semibold text-slate-900">{name}</h2>
         {dir && <p className="break-all font-mono text-xs text-slate-500">{dir}/</p>}
@@ -252,7 +260,14 @@ function FileDetails({
           </div>
         )}
         {analysis.status === "ready" && (
-          <AnalyzedFile data={analysis.data} path={path} blobBase={blobBase} filePaths={filePaths} onNavigate={onNavigate} />
+          <AnalyzedFile
+            data={analysis.data}
+            path={path}
+            blobBase={blobBase}
+            filePaths={filePaths}
+            onNavigate={onNavigate}
+            onPreview={onPreview}
+          />
         )}
       </div>
     </div>
@@ -265,12 +280,14 @@ function AnalyzedFile({
   blobBase,
   filePaths,
   onNavigate,
+  onPreview,
 }: {
   data: ImportAnalysis;
   path: string;
   blobBase: string;
   filePaths: readonly string[];
   onNavigate: (path: string) => void;
+  onPreview: (path: string) => void;
 }) {
   const guidance = useMemo(() => describeFile(path, data), [path, data]);
   const refs = data.imports[path];
@@ -299,7 +316,7 @@ function AnalyzedFile({
 
   return (
     <>
-      <StatusCard guidance={guidance} fileUrl={fileUrl} />
+      <StatusCard guidance={guidance} fileUrl={fileUrl} onPreview={() => onPreview(path)} />
       {/* Packages and unresolved imports are still useful for an isolated file. */}
       {guidance.kind === "isolated" && refs && <ImportsList refs={refs} lineUrl={lineUrl} onNavigate={onNavigate} hideInternal />}
       {importers.length > 0 && (
@@ -315,7 +332,7 @@ function AnalyzedFile({
 }
 
 /** Explains why a file has no (or only partial) dependency data. */
-function StatusCard({ guidance, fileUrl }: { guidance: FileGuidance; fileUrl: string }) {
+function StatusCard({ guidance, fileUrl, onPreview }: { guidance: FileGuidance; fileUrl: string; onPreview: () => void }) {
   return (
     <div role="status" className="rounded-lg border border-slate-200 bg-white px-3.5 py-3">
       {guidance.title !== guidance.label && (
@@ -323,16 +340,21 @@ function StatusCard({ guidance, fileUrl }: { guidance: FileGuidance; fileUrl: st
       )}
       <p className="text-sm font-semibold text-slate-900">{guidance.title}</p>
       <p className="mt-1 text-sm text-slate-600">{guidance.message}</p>
-      {guidance.kind === "not_analyzed" && (
-        <a
-          href={fileUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-2.5 inline-flex items-center gap-1 text-sm font-medium text-indigo-700 hover:underline"
-        >
-          Read it on GitHub <ExternalIcon width={12} height={12} />
-        </a>
-      )}
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <button type="button" onClick={onPreview} className="text-sm font-medium text-indigo-700 hover:underline">
+          Preview file
+        </button>
+        {guidance.kind === "not_analyzed" && (
+          <a
+            href={fileUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-sm font-medium text-indigo-700 hover:underline"
+          >
+            Read it on GitHub <ExternalIcon width={12} height={12} />
+          </a>
+        )}
+      </div>
     </div>
   );
 }

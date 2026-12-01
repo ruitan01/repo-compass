@@ -31,6 +31,8 @@ interface DependencyGraphProps {
   /** Every file path in the repository tree (for suggestions). */
   filePaths: readonly string[];
   onNavigate: (path: string) => void;
+  /** Open the read-only file preview. */
+  onPreview: (path: string) => void;
 }
 
 /**
@@ -39,7 +41,7 @@ interface DependencyGraphProps {
  * (the file tree follows). Drag (or two fingers) to pan; Ctrl/⌘ + scroll,
  * pinch or the buttons to zoom. Plain scrolling always scrolls the page.
  */
-export function DependencyGraph({ analysis, selectedPath, filePaths, onNavigate }: DependencyGraphProps) {
+export function DependencyGraph({ analysis, selectedPath, filePaths, onNavigate, onPreview }: DependencyGraphProps) {
   const data = analysis.status === "ready" ? analysis.data : null;
   const guidance = useMemo(
     () => (data && selectedPath ? describeFile(selectedPath, data) : null),
@@ -54,7 +56,14 @@ export function DependencyGraph({ analysis, selectedPath, filePaths, onNavigate 
           <Toolbar />
           <Canvas>
             {data && selectedPath && guidance ? (
-              <FileFocusCard path={selectedPath} guidance={guidance} data={data} filePaths={filePaths} onNavigate={onNavigate} />
+              <FileFocusCard
+                path={selectedPath}
+                guidance={guidance}
+                data={data}
+                filePaths={filePaths}
+                onNavigate={onNavigate}
+                onPreview={onPreview}
+              />
             ) : (
               <GraphPlaceholder analysis={analysis} hasSelection={selectedPath !== null} filePaths={filePaths} onNavigate={onNavigate} />
             )}
@@ -77,12 +86,14 @@ function FileFocusCard({
   data,
   filePaths,
   onNavigate,
+  onPreview,
 }: {
   path: string;
   guidance: FileGuidance;
   data: ImportAnalysis;
   filePaths: readonly string[];
   onNavigate: (path: string) => void;
+  onPreview: (path: string) => void;
 }) {
   const suggestions = useMemo(() => {
     const { nearby, start } = suggestNextFiles(path, data, filePaths);
@@ -100,6 +111,13 @@ function FileFocusCard({
       </div>
       <p className="mt-4 text-sm font-medium text-slate-800">{guidance.title}</p>
       <p className="mt-1 max-w-md text-sm text-slate-500 text-pretty">{guidance.message}</p>
+      <button
+        type="button"
+        onClick={() => onPreview(path)}
+        className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50"
+      >
+        Preview file
+      </button>
       <SuggestionChips title="Where to go next" suggestions={suggestions} onNavigate={onNavigate} />
     </div>
   );

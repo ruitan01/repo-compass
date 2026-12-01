@@ -11,6 +11,7 @@ A visual codebase onboarding tool that helps students and junior developers unde
 - **Import analysis** of TypeScript files (`.ts`, `.tsx`, `.mts`, `.cts`): for every file, what it imports (with line links to GitHub), what imports it, unresolved imports and npm packages. Relative imports and tsconfig path aliases (`@/*`, `baseUrl`, `extends`, monorepo configs) are resolved.
 - **Interactive dependency graph** centered on the selected file: importers on the left, imports on the right, with type-only and two-way (cycle) dependencies marked. Click a node to move through the codebase; pan by dragging, zoom with Ctrl/⌘ + scroll, pinch or the toolbar. Scrolling over the graph scrolls the page.
 - **One shared selection** across the tree, graph and side panel, with Back history.
+- **In-app file preview:** "Preview file" in the side panel, the empty-graph card and the status card opens a read-only view of the file (README, `AGENTS.md`, TypeScript, JavaScript, JSON, config, …) with line numbers, the full path, Copy and "Open on GitHub". It closes with Escape, keeps keyboard focus inside while open and returns focus afterwards. On phones it's full screen. Content is always shown as escaped plain text; Markdown and HTML are never rendered. Images and other binary files, and files over 256 KiB, get a clear message and a GitHub link. The file is downloaded only when the preview opens.
 - **File search and filters:** a search box above the tree (press `/` to focus, `Enter` opens the first match, `Esc` clears) matches file names and full paths, ignoring case. Every space-separated term must match. Folders with matches open automatically, and the matched text is highlighted. The **TypeScript only** and **Hide tests** filters reuse the analysis rules. A counter shows how many files match, with one click to clear. If the selected file is hidden by the search or filters, a notice says so and offers **Show it**. Search only narrows the tree; the analysis, graph and panel always cover the whole repository. Everything runs in the browser on the loaded tree (`src/lib/file-filter.ts`) and resets when you load another repository.
 - Clear loading, empty, error, rate-limit and "unsupported repository" states.
 - **Where to start:** a short reading list on the overview and in the empty graph: the root README, `package.json` entry points (`exports`, `main`, `bin`, …), and the TypeScript sources imported by the most analyzed files (tests excluded). Entry points are checked against the actual files, and build output such as `dist/index.js` is mapped back to its source (`src/index.ts`). If no matching file exists, the entry is skipped. Each item shows the reason it's listed. The root `package.json` is the only extra download (from raw.githubusercontent.com, so it doesn't count against the API rate limit).
@@ -151,7 +152,26 @@ The graph is centered on the selected file: the files that import it on the left
     "packageEntries": [{ "field": "exports", "target": "./dist/index/index.mjs" }] } }
 ```
 
-Error codes (both endpoints): `invalid_input` (400), `not_found` (404), `rate_limited` (429), `unauthorized`, `upstream_error`, `network_error` (502).
+`GET /api/repo/file?repo=<owner/name>&commit=<40-char sha>&path=<file path>`
+
+```jsonc
+// 200 (text, too large, or binary)
+{ "ok": true, "data": { "status": "ok", "path": "README.md", "size": 3740, "text": "…" } }
+{ "ok": true, "data": { "status": "too_large", "path": "…", "size": 643657, "limit": 262144 } }
+{ "ok": true, "data": { "status": "binary", "path": "app/favicon.ico", "size": 39535 } }
+// 400 invalid input · 404 repository, commit or file not found
+```
+
+How the preview endpoint is locked down (`src/lib/preview/`):
+
+- **Inputs are validated on the server:** `repo` is parsed like the other endpoints (owner/name only, no arbitrary URLs), `commit` must be a full 40-character SHA, and `path` must be a plain relative path: no `..`, `.` or empty segments, no leading slash, backslashes or control characters, at most 1,024 characters.
+- **Only real files of public repositories:** the server checks that the repository is public, loads that commit's tree from GitHub (a commit from another repository returns 404) and requires `path` to be a file in it. The client's file list is never trusted.
+- **Size limit of 256 KiB:** files larger than that by the tree's size are refused without downloading. The download itself is streamed and cancelled as soon as it passes 256 KiB.
+- **Binary files are refused** by extension (images, fonts, archives, …) and by content (a NUL byte or invalid UTF-8).
+- **No credentials upstream:** file content comes from raw.githubusercontent.com with no token. The GitHub token is only used for the repository and tree API calls, and is never included in responses or logs.
+- **Caching:** successful results are cached in memory per `repo@commit:path` (40 entries) and sent with `Cache-Control: private, max-age=3600, immutable`, since they're pinned to a commit. Errors are never cached (`no-store`).
+
+Error codes (all endpoints): `invalid_input` (400), `not_found` (404), `rate_limited` (429), `unauthorized`, `upstream_error`, `network_error` (502).
 
 Accepted input formats: `https://github.com/owner/repo`, `github.com/owner/repo`, `…/repo.git`, `git@github.com:owner/repo.git`, URLs with extra path such as `/tree/main/src` (the extra path is ignored for now), and `owner/repo`.
 
@@ -164,10 +184,12 @@ src/
     layout.tsx, globals.css
     api/repo/tree/route.ts    GET file tree (thin wrapper around lib/github)
     api/repo/imports/route.ts GET import analysis (thin wrapper around lib/analysis)
+    api/repo/file/route.ts    GET read-only file preview (thin wrapper around lib/preview)
   components/
     RepoExplorer.tsx          Input form + loading / error states
     RepoWorkspace.tsx         Result view: header, tree, graph, side panel, shared selection + back history
-    FileTree.tsx              Collapsible, selectable file tree (controlled)
+    FileTree.tsx              Collapsible, selectable file tree with search and filters (controlled)
+    FilePreviewDialog.tsx     Read-only file preview in a native <dialog>
     DependencyGraph.tsx       Interactive graph around the selected file (zoom, pan, click to navigate)
     ImportPanel.tsx           Imports / importers side panel with navigation
     icons.tsx
@@ -225,7 +247,7 @@ If you see "GitHub rate limit reached", `GITHUB_TOKEN` is missing or wasn't appl
 
 ## Known limitations
 
-- Public repositories only, and only the default branch.
+- Public repositories only (enforced: a repository GitHub reports as private or internal is treated as not found, even if the server token could read it), and only the default branch.
 - Only TypeScript sources are parsed. JavaScript-only repositories show the file tree with an "unsupported" note. Dynamic `import()`, `require()` calls and workspace packages aren't resolved (see [Module resolution](#module-resolution)).
 - At most 800 files are analyzed per repository (256 KB per file, 12 MB total); larger repositories get a partial analysis, which the UI points out.
 - GitHub truncates recursive trees for very large repositories (e.g. `torvalds/linux`). The UI shows a warning when that happens.

@@ -6,6 +6,7 @@ import { ancestors, filterEntries, isFilterActive, NO_FILTER, pruneTree, type Fi
 import { buildFileTree, type FileNode } from "@/lib/file-tree";
 import type { RepoTree } from "@/lib/github/types";
 import { DependencyGraph } from "./DependencyGraph";
+import { FilePreviewDialog } from "./FilePreviewDialog";
 import { FileTree } from "./FileTree";
 import { ImportPanel, type AnalysisState } from "./ImportPanel";
 import { BranchIcon, FolderIcon, StarIcon } from "./icons";
@@ -22,6 +23,10 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
   const filePaths = useMemo(() => data.entries.filter((e) => e.type === "file").map((e) => e.path), [data.entries]);
 
   const [selected, setSelected] = useState<string | null>(null);
+  // The file shown in the preview dialog (fetched only while it's open).
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const blobBase = `${repo.htmlUrl}/blob/${data.commit}`;
+  const githubUrl = (path: string) => `${blobBase}/${path.split("/").map(encodeURIComponent).join("/")}`;
   const [history, setHistory] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
@@ -128,7 +133,13 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
         // from xl up the three sit side by side.
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] xl:grid-cols-[17rem_minmax(0,1fr)_22rem]">
           <div className="order-first border-b border-slate-200 lg:col-span-2 xl:order-none xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:border-b-0 xl:border-l">
-            <DependencyGraph analysis={analysis.state} selectedPath={selected} filePaths={filePaths} onNavigate={navigate} />
+            <DependencyGraph
+              analysis={analysis.state}
+              selectedPath={selected}
+              filePaths={filePaths}
+              onNavigate={navigate}
+              onPreview={setPreviewPath}
+            />
           </div>
           <FileTree
             nodes={shownRoot}
@@ -145,7 +156,8 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
           <ImportPanel
             analysis={analysis.state}
             selectedPath={selected}
-            blobBase={`${repo.htmlUrl}/blob/${data.commit}`}
+            blobBase={blobBase}
+            onPreview={setPreviewPath}
             filePaths={filePaths}
             canGoBack={selected !== null}
             onBack={back}
@@ -153,6 +165,15 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
             onRetry={analysis.retry}
           />
         </div>
+      )}
+      {data.commit && (
+        <FilePreviewDialog
+          repo={repo.fullName}
+          commit={data.commit}
+          path={previewPath}
+          githubUrl={githubUrl}
+          onClose={() => setPreviewPath(null)}
+        />
       )}
     </div>
   );
