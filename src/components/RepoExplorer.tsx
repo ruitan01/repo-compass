@@ -103,7 +103,7 @@ export function RepoExplorer({ hero }: { hero?: ReactNode }) {
               placeholder="https://github.com/owner/repository"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              className="h-11 w-full bg-transparent text-[15px] text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              className="h-11 w-full bg-transparent text-[15px] text-slate-900 placeholder:text-slate-500 focus:outline-none"
             />
           </div>
           <button
@@ -126,7 +126,7 @@ export function RepoExplorer({ hero }: { hero?: ReactNode }) {
                 setInput(`https://github.com/${ex}`);
                 void load(ex);
               }}
-              className="rounded-full border border-slate-200 bg-white px-3 py-1 font-mono text-xs text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
+              className="min-h-6 rounded-full border border-slate-200 bg-white px-3 py-1 font-mono text-xs text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
             >
               {ex}
             </button>

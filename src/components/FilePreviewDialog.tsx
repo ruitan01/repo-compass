@@ -211,7 +211,7 @@ function CodeLines({ text }: { text: string }) {
     >
       {lines.map((line, i) => (
         <div key={i} className="flex hover:bg-slate-100/70">
-          <span aria-hidden className="sticky left-0 w-14 shrink-0 select-none bg-slate-50 pr-4 text-right tabular-nums text-slate-400">
+          <span aria-hidden className="sticky left-0 w-14 shrink-0 select-none bg-slate-50 pr-4 text-right tabular-nums text-slate-500">
             {i + 1}
           </span>
           <code className="whitespace-pre pr-6">{line || " "}</code>

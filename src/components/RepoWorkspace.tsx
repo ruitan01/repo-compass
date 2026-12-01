@@ -100,7 +100,7 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <Pill>
               <BranchIcon width={13} height={13} /> {data.ref}
-              {data.commit && <span className="font-mono text-slate-400">@{data.commit.slice(0, 7)}</span>}
+              {data.commit && <span className="font-mono text-slate-500">@{data.commit.slice(0, 7)}</span>}
             </Pill>
             <Pill>
               <StarIcon width={13} height={13} /> {repo.stars.toLocaleString()}

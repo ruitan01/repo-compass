@@ -106,7 +106,7 @@ function FileFocusCard({
         <FileIcon className="shrink-0 text-slate-400" width={15} height={15} />
         <span className="min-w-0">
           <span className="block truncate font-mono text-[13px] font-semibold text-slate-900">{name}</span>
-          {dir && <span className="block truncate font-mono text-[11px] text-slate-400">{shortDir(dir)}</span>}
+          {dir && <span className="block truncate font-mono text-[11px] text-slate-500">{shortDir(dir)}</span>}
         </span>
       </div>
       <p className="mt-4 text-sm font-medium text-slate-800">{guidance.title}</p>
@@ -252,7 +252,7 @@ function GraphNode({
         <FileIcon className="shrink-0 text-indigo-200" width={16} height={16} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-mono text-[13px] font-semibold">{name}</span>
-          <span className="block truncate font-mono text-[11px] text-indigo-200">{shortDir(dir) || "/"}</span>
+          <span className="block truncate font-mono text-[11px] text-indigo-100">{shortDir(dir) || "/"}</span>
         </span>
         {neighborCounts && (
           <span className="shrink-0 text-right font-mono text-[10px] leading-tight tabular-nums text-indigo-100">
@@ -318,7 +318,7 @@ function GraphNode({
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-mono text-[12px] text-slate-800 group-hover:text-slate-950">{name}</span>
-        <span className="block truncate font-mono text-[10.5px] text-slate-400">{shortDir(dir) || "/"}</span>
+        <span className="block truncate font-mono text-[10.5px] text-slate-500">{shortDir(dir) || "/"}</span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5">
         {neighbor.role === "cycle" && <NodeBadge tone="amber">cycle</NodeBadge>}
@@ -333,7 +333,7 @@ function NodeBadge({ children, tone = "slate" }: { children: ReactNode; tone?: "
   return (
     <span
       className={`rounded px-1 text-[9.5px] font-medium leading-[14px] ${
-        tone === "amber" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-500"
+        tone === "amber" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"
       }`}
     >
       {children}
@@ -416,7 +416,7 @@ function Toolbar({
     <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 text-xs">
       <span className="flex items-center gap-1.5 pl-1 font-medium text-slate-700">
         <GraphIcon className="text-slate-400" width={14} height={14} /> Dependency graph
-        <span className="ml-2 hidden font-normal text-slate-400 md:inline xl:hidden 2xl:inline">Drag to pan · Ctrl/⌘ + scroll to zoom</span>
+        <span className="ml-2 hidden font-normal text-slate-500 md:inline xl:hidden 2xl:inline">Drag to pan · Ctrl/⌘ + scroll to zoom</span>
       </span>
       <div className="flex items-center gap-0.5">
         <ToolButton label="Zoom out" onClick={onZoomOut} disabled={disabled}>

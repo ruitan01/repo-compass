@@ -168,7 +168,7 @@ function AliasConfigs({
           <ul className="space-y-0.5 pl-8 pr-2 font-mono text-[11px] text-slate-600">
             {c.baseUrl !== null && (
               <li className="truncate" title={`baseUrl → ${c.baseUrl || "."}`}>
-                <span className="text-slate-400">baseUrl</span> → {c.baseUrl || "."}
+                <span className="text-slate-500">baseUrl</span> → {c.baseUrl || "."}
               </li>
             )}
             {c.paths.slice(0, MAX_PATTERNS_SHOWN).map((p) => (
@@ -177,7 +177,7 @@ function AliasConfigs({
               </li>
             ))}
             {c.paths.length > MAX_PATTERNS_SHOWN && (
-              <li className="text-slate-400">+{c.paths.length - MAX_PATTERNS_SHOWN} more</li>
+              <li className="text-slate-500">+{c.paths.length - MAX_PATTERNS_SHOWN} more</li>
             )}
           </ul>
         </div>
@@ -231,19 +231,19 @@ function FileDetails({
             type="button"
             onClick={onBack}
             disabled={!canGoBack}
-            className="-ml-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-200/60 disabled:invisible"
+            className="-ml-1.5 inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-200/60 disabled:invisible"
           >
             <ArrowLeftIcon width={13} height={13} /> Back
           </button>
           <div className="flex items-center gap-2.5">
-            <button type="button" onClick={() => onPreview(path)} className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50">
+            <button type="button" onClick={() => onPreview(path)} className="inline-flex min-h-6 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50">
               Preview file
             </button>
             <a
               href={`${blobBase}/${encodePath(path)}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
+              className="inline-flex min-h-6 items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
             >
               GitHub <ExternalIcon width={12} height={12} />
             </a>
@@ -336,7 +336,7 @@ function StatusCard({ guidance, fileUrl, onPreview }: { guidance: FileGuidance; 
   return (
     <div role="status" className="rounded-lg border border-slate-200 bg-white px-3.5 py-3">
       {guidance.title !== guidance.label && (
-        <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-slate-400">{guidance.label}</p>
+        <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-slate-500">{guidance.label}</p>
       )}
       <p className="text-sm font-semibold text-slate-900">{guidance.title}</p>
       <p className="mt-1 text-sm text-slate-600">{guidance.message}</p>
@@ -453,7 +453,7 @@ function ImportsList({
                 className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] text-slate-700 hover:border-slate-300"
               >
                 {r.specifier}
-                {r.typeOnly && <span className="ml-1 text-slate-400">type</span>}
+                {r.typeOnly && <span className="ml-1 text-slate-500">type</span>}
               </a>
             ))}
           </div>
@@ -505,7 +505,7 @@ function FileLink({
         <FileIcon className="shrink-0 text-slate-400 group-hover:text-indigo-500" width={14} height={14} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-mono text-[13px] text-slate-800 group-hover:text-indigo-700">{name}</span>
-          {dir && <span className="block truncate font-mono text-[11px] text-slate-400">{dir}</span>}
+          {dir && <span className="block truncate font-mono text-[11px] text-slate-500">{dir}</span>}
           {note && <span className="block truncate text-[11px] text-slate-500">{note}</span>}
         </span>
         {badges}
@@ -523,7 +523,7 @@ function LineLink({ n, href }: { n: number; href: string }) {
       target="_blank"
       rel="noreferrer"
       title={`Open line ${n} on GitHub`}
-      className="mr-1 shrink-0 rounded px-1 font-mono text-[11px] tabular-nums text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+      className="mr-1 inline-flex min-h-6 shrink-0 items-center rounded px-1 font-mono text-[11px] tabular-nums text-slate-500 hover:bg-slate-100 hover:text-slate-700"
     >
       L{n}
     </a>
@@ -577,7 +577,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function Badge({ children, title }: { children: ReactNode; title?: string }) {
   return (
-    <span title={title} className="shrink-0 rounded border border-slate-200 bg-slate-100 px-1 text-[10px] font-medium text-slate-500">{children}</span>
+    <span title={title} className="shrink-0 rounded border border-slate-200 bg-slate-100 px-1 text-[10px] font-medium text-slate-600">{children}</span>
   );
 }
 

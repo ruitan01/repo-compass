@@ -110,7 +110,7 @@ export function FileTree({
             aria-label="Search files by name or path (press / to focus)"
             spellCheck={false}
             autoComplete="off"
-            className="h-8 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-8 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 [&::-webkit-search-cancel-button]:hidden"
+            className="h-8 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-8 text-[13px] text-slate-900 placeholder:text-slate-500 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 [&::-webkit-search-cancel-button]:hidden"
           />
           {filter.query && (
             <button
@@ -120,7 +120,7 @@ export function FileTree({
                 inputRef.current?.focus();
               }}
               aria-label="Clear search"
-              className="absolute right-1.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="absolute right-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
             >
               <XIcon width={13} height={13} />
             </button>
@@ -278,7 +278,7 @@ function TreeRow({ node, depth, expanded, selectedPath, terms, onToggleDir, onSe
           type="button"
           onClick={() => onToggleDir(node.path)}
           style={indent}
-          className="flex w-full items-center gap-1.5 py-[3px] pr-3 text-left text-slate-800 hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none"
+          className="flex w-full items-center gap-1.5 py-[3px] pr-3 text-left text-slate-800 hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-300"
         >
           <ChevronIcon className={`shrink-0 text-slate-400 transition-transform ${isOpen ? "rotate-90" : ""}`} width={14} height={14} />
           <FolderIcon open={isOpen} className="shrink-0 text-sky-600" />
@@ -312,7 +312,7 @@ function TreeRow({ node, depth, expanded, selectedPath, terms, onToggleDir, onSe
         data-path={node.path}
         onClick={() => onSelectFile(node.path)}
         style={indent}
-        className={`flex w-full items-center gap-1.5 py-[3px] pr-3 text-left focus-visible:outline-none ${
+        className={`flex w-full items-center gap-1.5 py-[3px] pr-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-300 ${
           selected
             ? "bg-indigo-50 text-indigo-900 shadow-[inset_2px_0_0] shadow-indigo-500"
             : "text-slate-700 hover:bg-slate-50 focus-visible:bg-slate-100"
@@ -325,9 +325,9 @@ function TreeRow({ node, depth, expanded, selectedPath, terms, onToggleDir, onSe
           <FileIcon className={`shrink-0 ${selected ? "text-indigo-500" : "text-slate-400"}`} />
         )}
         <Name name={node.name} terms={terms} />
-        {node.type === "submodule" && <span className="ml-1 text-[11px] text-slate-400">submodule</span>}
+        {node.type === "submodule" && <span className="ml-1 text-[11px] text-slate-500">submodule</span>}
         {node.size !== undefined && (
-          <span className="ml-auto shrink-0 pl-4 text-[11px] tabular-nums text-slate-400">{formatBytes(node.size)}</span>
+          <span className={`ml-auto shrink-0 pl-4 text-[11px] tabular-nums ${selected ? "text-indigo-700" : "text-slate-500"}`}>{formatBytes(node.size)}</span>
         )}
       </button>
     </li>

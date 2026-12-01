@@ -99,7 +99,7 @@ export function ExplainButton({
           setOpen(false);
         }
       }}
-      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 aria-expanded:bg-indigo-50 aria-expanded:text-indigo-700 ${className}`}
+      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200/70 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 aria-expanded:bg-indigo-50 aria-expanded:text-indigo-700 ${className}`}
     >
       <InfoIcon width={13} height={13} />
     </button>
