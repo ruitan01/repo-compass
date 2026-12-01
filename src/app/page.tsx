@@ -11,20 +11,20 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="flex flex-1 flex-col items-center px-5 pb-24 pt-14 sm:px-8 sm:pt-20 lg:px-12 xl:px-16">
-        <div className="mx-auto max-w-2xl text-center">
-          <h1 className="text-4xl font-semibold tracking-tight text-slate-900 text-balance sm:text-5xl">
-            Find your way around any codebase
-          </h1>
-          <p className="mt-4 text-lg text-slate-600 text-pretty">
-            Paste a public GitHub repository to browse its files and see how its TypeScript modules depend on each
-            other — a clear starting point for reading unfamiliar code.
-          </p>
-        </div>
-
-        <div className="mt-10 w-full">
-          <RepoExplorer />
-        </div>
+      <main className="flex flex-1 flex-col items-center px-5 pb-24 pt-6 sm:px-8 sm:pt-8 lg:px-12 xl:px-16">
+        <RepoExplorer
+          hero={
+            <>
+                  <h1 className="text-4xl font-semibold tracking-tight text-slate-900 text-balance sm:text-5xl">
+                Find your way around any codebase
+              </h1>
+              <p className="mt-4 text-lg text-slate-600 text-pretty">
+                Paste a public GitHub repository to browse its files and see how its TypeScript modules depend on
+                each other — a clear starting point for reading unfamiliar code.
+              </p>
+            </>
+          }
+        />
       </main>
 
       <footer className="border-t border-slate-200/70 py-6 text-center text-xs text-slate-500">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { parseRepoInput } from "@/lib/github/parse";
 import type { GitHubErrorCode, RepoTree, RepoTreeResponse } from "@/lib/github/types";
 import { AlertIcon, GitHubIcon, SpinnerIcon } from "./icons";
@@ -23,9 +23,15 @@ const ERROR_TITLES: Record<GitHubErrorCode, string> = {
   network_error: "Couldn't reach GitHub",
 };
 
-export function RepoExplorer() {
+/**
+ * `hero` is the landing-page introduction. It's shown until a repository has
+ * loaded, then collapses (kept for screen readers) so the workspace sits
+ * near the top of the screen. It stays collapsed while switching repositories.
+ */
+export function RepoExplorer({ hero }: { hero?: ReactNode }) {
   const [input, setInput] = useState("");
   const [state, setState] = useState<State>({ status: "idle" });
+  const [compact, setCompact] = useState(false);
   const inFlight = useRef<AbortController | null>(null);
 
   async function load(raw: string) {
@@ -50,7 +56,10 @@ export function RepoExplorer() {
       });
       const body = (await res.json()) as RepoTreeResponse;
       if (controller.signal.aborted) return;
-      if (body.ok) setState({ status: "success", data: body.data });
+      if (body.ok) {
+        setState({ status: "success", data: body.data });
+        setCompact(true);
+      }
       else setState({ status: "error", ...body.error });
     } catch (err) {
       if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
@@ -73,6 +82,9 @@ export function RepoExplorer() {
 
   return (
     <div className="w-full">
+      {hero && (
+        <div className={compact ? "sr-only" : "mx-auto mb-10 max-w-2xl pt-8 text-center sm:pt-12"}>{hero}</div>
+      )}
       <form onSubmit={onSubmit} className="mx-auto w-full max-w-2xl" noValidate>
         <label htmlFor="repo-url" className="sr-only">
           GitHub repository URL
@@ -121,7 +133,7 @@ export function RepoExplorer() {
         </div>
       </form>
 
-      <section aria-live="polite" className="mx-auto mt-10 w-full max-w-7xl">
+      <section aria-live="polite" className={`mx-auto w-full max-w-7xl ${compact ? "mt-6" : "mt-10"}`}>
         {state.status === "loading" && <LoadingState label={state.label} />}
         {state.status === "error" && (
           <ErrorState
