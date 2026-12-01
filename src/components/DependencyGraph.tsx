@@ -9,9 +9,11 @@ import {
   collectNeighbors,
   edgePath,
   fitViewport,
+  initialViewport,
   layoutFocusGraph,
   pinchViewport,
-  READABLE_ZOOM,
+  revealSide,
+  sideInView,
   wheelAction,
   wheelZoomFactor,
   zoomAround,
@@ -137,7 +139,13 @@ function GraphView({ data, focus, onNavigate }: { data: ImportAnalysis; focus: s
 
   const neighbors = useMemo(() => collectNeighbors(data, focus), [data, focus]);
   const layout = useMemo(() => layoutFocusGraph(focus, neighbors, { expanded }), [focus, neighbors, expanded]);
-  const { viewport, containerRef, animating, fit, zoomBy, wasDrag, hint } = usePanZoom(layout);
+  const { viewport, containerRef, animating, fit, zoomBy, panTo, size, wasDrag, hint } = usePanZoom(layout);
+  // Sides with files outside the visible area get a button that pans to them,
+  // so incoming and outgoing files are discoverable even on narrow screens.
+  const offscreen = (["importers", "imports"] as const).filter(
+    (side) => size.width > 0 && neighbors[side].length > 0 && !sideInView(layout, side, viewport, size.width),
+  );
+  const focusName = splitPath(focus).name;
   // The clicked node becomes the center (and its button disappears), so keep
   // focus on the canvas rather than losing it to the page.
   const navigateFromGraph = (path: string) => {
@@ -198,6 +206,19 @@ function GraphView({ data, focus, onNavigate }: { data: ImportAnalysis; focus: s
             />
           ))}
         </div>
+
+        {offscreen.map((side) => (
+          <SideButton
+            key={side}
+            side={side}
+            count={neighbors[side].length}
+            fileName={focusName}
+            onClick={() => {
+              const next = revealSide(layout, side, viewport, size.width);
+              if (next) panTo(next);
+            }}
+          />
+        ))}
 
         {hint && (
           <div role="status" className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">
@@ -500,6 +521,28 @@ function Canvas({
   );
 }
 
+/** "← 15 importers" / "2 imports →": pans to a side that is partly or fully off-screen. */
+function SideButton({ side, count, fileName, onClick }: { side: Side; count: number; fileName: string; onClick: () => void }) {
+  const left = side === "importers";
+  const label = left
+    ? `Show the ${count} ${count === 1 ? "file" : "files"} that import ${fileName}`
+    : `Show the ${count} ${count === 1 ? "file" : "files"} ${fileName} imports`;
+  return (
+    <button
+      type="button"
+      data-no-pan
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`motion-safe:animate-fade-in absolute top-3 inline-flex min-h-6 items-center gap-1 rounded-full border bg-white/95 px-2.5 py-1 text-xs font-semibold shadow-sm hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${
+        left ? "left-3 border-emerald-200 text-emerald-700" : "right-3 border-indigo-200 text-indigo-700"
+      }`}
+    >
+      {left ? `← ${count} ${count === 1 ? "importer" : "importers"}` : `${count} ${count === 1 ? "import" : "imports"} →`}
+    </button>
+  );
+}
+
 function Legend() {
   const help = useExplain();
   return (
@@ -698,6 +741,7 @@ function usePanZoom(layout: FocusLayout) {
   const userMoved = useRef(false);
   const dragged = useRef(false);
   const viewportRef = useRef(viewport);
+  const [size, setSize] = useState({ width: 0, height: 0 });
 
   const apply = useCallback((next: Viewport, animate: boolean) => {
     viewportRef.current = next;
@@ -705,15 +749,18 @@ function usePanZoom(layout: FocusLayout) {
     setViewport(next);
   }, []);
 
-  /** `readable`: don't zoom out past READABLE_ZOOM (automatic fits); otherwise fit everything (Fit button). */
+  /** `readable`: automatic fits keep labels readable and frame both sides (initialViewport); otherwise fit everything (Fit button). */
   const fitNow = useCallback(
     (animate: boolean, readable = true) => {
       const el = containerRef.current;
       if (!el || el.clientWidth === 0) return;
       userMoved.current = false;
-      apply(fitViewport(layout.bounds, el.clientWidth, el.clientHeight, 32, readable ? READABLE_ZOOM : undefined), animate);
+      apply(
+        readable ? initialViewport(layout, el.clientWidth, el.clientHeight) : fitViewport(layout.bounds, el.clientWidth, el.clientHeight),
+        animate,
+      );
     },
-    [layout.bounds, apply],
+    [layout, apply],
   );
 
   // Fit on mount and when the layout changes (e.g. "Show all").
@@ -728,6 +775,7 @@ function usePanZoom(layout: FocusLayout) {
     const el = containerRef.current;
     if (!el) return;
     const observer = new ResizeObserver(() => {
+      setSize({ width: el.clientWidth, height: el.clientHeight });
       if (!userMoved.current) fitNow(false);
     });
     observer.observe(el);
@@ -894,6 +942,11 @@ function usePanZoom(layout: FocusLayout) {
     animating,
     fit: () => fitNow(true, false),
     zoomBy,
+    size,
+    panTo: (next: Viewport) => {
+      userMoved.current = true;
+      apply(next, true);
+    },
     hint,
     /** True if the last pointer gesture was a drag; resets after reading. */
     wasDrag: () => {

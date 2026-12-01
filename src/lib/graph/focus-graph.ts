@@ -274,6 +274,66 @@ export function fitViewport(bounds: Box, width: number, height: number, padding 
   return { k, x: width / 2 - centerX * k, y: height / 2 - centerY * k };
 }
 
+/** The columns of one side, nearest the focus node first. */
+export function sideColumns(layout: FocusLayout, side: Side): Box[] {
+  const byX = new Map<number, Box>();
+  for (const n of layout.nodes) {
+    if (n.kind === "focus" || n.side !== side) continue;
+    const col = byX.get(n.x);
+    if (!col) byX.set(n.x, { x: n.x, y: n.y, width: n.width, height: n.height });
+    else {
+      const bottom = Math.max(col.y + col.height, n.y + n.height);
+      col.y = Math.min(col.y, n.y);
+      col.height = bottom - col.y;
+    }
+  }
+  const cols = [...byX.values()];
+  return side === "imports" ? cols.sort((a, b) => a.x - b.x) : cols.sort((a, b) => b.x - a.x);
+}
+
+function union(boxes: Box[]): Box {
+  const minX = Math.min(...boxes.map((b) => b.x));
+  const minY = Math.min(...boxes.map((b) => b.y));
+  const maxX = Math.max(...boxes.map((b) => b.x + b.width));
+  const maxY = Math.max(...boxes.map((b) => b.y + b.height));
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/**
+ * The first view of a graph. If the whole graph fits at a readable zoom, fit
+ * it. Otherwise frame the focus node and the nearest column on each side, so
+ * both incoming and outgoing files are visible where space allows; the
+ * remaining columns are reached by panning (see `revealSide`) or Fit.
+ */
+export function initialViewport(layout: FocusLayout, width: number, height: number, padding = 32): Viewport {
+  const full = fitViewport(layout.bounds, width, height, padding, READABLE_ZOOM);
+  const fits = (b: Box, k: number) => b.width * k <= width - padding * 2 + 0.5 && b.height * k <= height - padding * 2 + 0.5;
+  if (fits(layout.bounds, full.k)) return full;
+  const focus = layout.nodes.find((n) => n.kind === "focus")!;
+  const inner = (["importers", "imports"] as const).flatMap((s) => sideColumns(layout, s).slice(0, 1));
+  const headerTop = Math.min(...layout.headers.map((h) => h.y - 8), focus.y);
+  const core = union([focus, ...inner]);
+  const withHeaders = { ...core, y: Math.min(core.y, headerTop), height: core.y + core.height - Math.min(core.y, headerTop) };
+  return fitViewport(withHeaders, width, height, padding, READABLE_ZOOM);
+}
+
+/** Whether every column of `side` is horizontally inside a `width`-wide screen. */
+export function sideInView(layout: FocusLayout, side: Side, v: Viewport, width: number): boolean {
+  return sideColumns(layout, side).every((c) => c.x * v.k + v.x >= -1 && (c.x + c.width) * v.k + v.x <= width + 1);
+}
+
+/**
+ * Pan horizontally to bring the nearest not-fully-visible column of `side`
+ * into view, keeping the zoom. Repeated calls step outward column by column.
+ * Returns null when the whole side is already in view.
+ */
+export function revealSide(layout: FocusLayout, side: Side, v: Viewport, width: number, padding = 32): Viewport | null {
+  const hidden = sideColumns(layout, side).find((c) => c.x * v.k + v.x < -1 || (c.x + c.width) * v.k + v.x > width + 1);
+  if (!hidden) return null;
+  const x = side === "importers" ? padding - hidden.x * v.k : width - padding - (hidden.x + hidden.width) * v.k;
+  return { ...v, x };
+}
+
 /** Zoom by `factor` keeping the graph point under screen point (sx, sy) fixed. */
 export function zoomAround(v: Viewport, factor: number, sx: number, sy: number): Viewport {
   const k = clampZoom(v.k * factor);

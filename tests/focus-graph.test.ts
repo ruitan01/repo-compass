@@ -8,7 +8,12 @@ import {
   MIN_ZOOM,
   NODE_HEIGHT,
   NODE_WIDTH,
+  READABLE_ZOOM,
   collectNeighbors,
+  initialViewport,
+  revealSide,
+  sideColumns,
+  sideInView,
   fitViewport,
   pinchViewport,
   wheelAction,
@@ -268,4 +273,47 @@ test("two-finger pinch zooms around the midpoint and pans with it", () => {
   // Zoom stays clamped, and touching fingers don't divide by zero.
   assert.equal(pinchViewport(start, [{ x: 0, y: 0 }, { x: 1, y: 0 }], [{ x: 0, y: 0 }, { x: 100, y: 0 }]).k, MAX_ZOOM);
   assert.equal(pinchViewport(start, [{ x: 5, y: 5 }, { x: 5, y: 5 }], [{ x: 0, y: 0 }, { x: 9, y: 0 }]).k, 1);
+});
+
+test("initial view fits small graphs whole", () => {
+  const layout = layoutFocusGraph("f.ts", neighborsOf(3, 2));
+  assert.deepEqual(initialViewport(layout, 900, 540), fitViewport(layout.bounds, 900, 540, 32, READABLE_ZOOM));
+});
+
+// Like src/_internal/types.ts in vercel/swr: 15 importers (two columns), 2 imports.
+const wide = () => layoutFocusGraph("types.ts", neighborsOf(15, 2));
+const inView = (b: { x: number; width: number }, v: { x: number; k: number }, width: number) =>
+  b.x * v.k + v.x >= 0 && (b.x + b.width) * v.k + v.x <= width;
+
+test("desktop: the first view shows the nearest column on both sides, readably", () => {
+  const layout = wide();
+  assert.equal(sideColumns(layout, "importers").length, 2);
+  const v = initialViewport(layout, 654, 540);
+  assert.ok(v.k >= READABLE_ZOOM);
+  assert.ok(inView(sideColumns(layout, "importers")[0], v, 654), "inner importer column visible");
+  assert.ok(inView(sideColumns(layout, "imports")[0], v, 654), "imports visible");
+  // The outer importer column is still off-screen, so that side offers a pan.
+  assert.equal(sideInView(layout, "importers", v, 654), false);
+  assert.equal(sideInView(layout, "imports", v, 654), true);
+});
+
+test("revealSide steps outward column by column, keeping the zoom", () => {
+  const layout = wide();
+  const [inner, outer] = sideColumns(layout, "importers");
+  // Phone: neither side fits next to the focus node, so the view starts on the focus file.
+  const start = initialViewport(layout, 335, 440);
+  assert.equal(start.k, READABLE_ZOOM);
+  assert.equal(sideInView(layout, "importers", start, 335), false);
+  assert.equal(sideInView(layout, "imports", start, 335), false);
+
+  const first = revealSide(layout, "importers", start, 335)!;
+  assert.equal(first.k, start.k);
+  assert.equal(first.y, start.y);
+  assert.ok(inView(inner, first, 335));
+  const second = revealSide(layout, "importers", first, 335)!;
+  assert.ok(inView(outer, second, 335));
+
+  const right = revealSide(layout, "imports", second, 335)!;
+  assert.ok(inView(sideColumns(layout, "imports")[0], right, 335));
+  assert.equal(revealSide(layout, "imports", right, 335), null);
 });
