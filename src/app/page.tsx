@@ -4,14 +4,14 @@ import { CompassIcon } from "@/components/icons";
 export default function Home() {
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-5">
+      <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-5 sm:px-8 lg:px-12 xl:px-16">
         <div className="flex items-center gap-2 text-slate-900">
           <CompassIcon width={22} height={22} />
           <span className="text-[15px] font-semibold tracking-tight">Repo Compass</span>
         </div>
       </header>
 
-      <main className="flex flex-1 flex-col items-center px-6 pb-24 pt-14 sm:pt-20">
+      <main className="flex flex-1 flex-col items-center px-5 pb-24 pt-14 sm:px-8 sm:pt-20 lg:px-12 xl:px-16">
         <div className="mx-auto max-w-2xl text-center">
           <h1 className="text-4xl font-semibold tracking-tight text-slate-900 text-balance sm:text-5xl">
             Find your way around any codebase

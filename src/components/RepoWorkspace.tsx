@@ -101,7 +101,7 @@ export function RepoWorkspace({ data }: { data: RepoTree }) {
       ) : (
         // Below xl the graph spans the full width above the tree and panel;
         // from xl up the three sit side by side.
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] xl:grid-cols-[17rem_minmax(0,1fr)_22rem]">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] xl:grid-cols-[17rem_minmax(0,1fr)_22rem]">
           <div className="order-first border-b border-slate-200 lg:col-span-2 xl:order-none xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:border-b-0 xl:border-l">
             <DependencyGraph analysis={analysis.state} selectedPath={selected} onNavigate={navigate} />
           </div>

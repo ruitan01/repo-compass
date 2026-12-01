@@ -413,7 +413,7 @@ function Canvas({
       role={interactive ? "application" : undefined}
       aria-roledescription={interactive ? "graph" : undefined}
       aria-label={label}
-      className={`relative h-[36rem] select-none [touch-action:pan-x_pan-y] overflow-hidden bg-slate-50/50 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-300 ${
+      className={`relative h-(--graph-h) select-none [touch-action:pan-x_pan-y] overflow-hidden bg-slate-50/50 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-300 ${
         interactive ? "cursor-grab active:cursor-grabbing" : ""
       }`}
       style={{

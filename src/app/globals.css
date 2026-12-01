@@ -6,6 +6,10 @@
 }
 
 body {
+  /* Height of the dependency graph canvas. The file tree and side panel match
+     it in the three-column layout. Follows the viewport so the page above and
+     below the graph stays reachable on laptop screens. */
+  --graph-h: clamp(18rem, 60svh, 36rem);
   background:
     radial-gradient(60rem 30rem at 50% -10rem, rgb(226 232 240 / 0.7), transparent 70%),
     #f8fafc;

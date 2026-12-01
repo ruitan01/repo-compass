@@ -64,7 +64,7 @@ export function FileTree({
         ref={listRef}
         role="tree"
         aria-label="Repository files"
-        className="max-h-[36rem] min-h-[16rem] overflow-auto py-2 font-mono text-[13px]"
+        className="max-h-(--graph-h) min-h-[16rem] overflow-auto py-2 font-mono text-[13px]"
       >
         {nodes.map((node) => (
           <TreeRow

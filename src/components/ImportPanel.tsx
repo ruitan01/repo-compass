@@ -30,7 +30,7 @@ export function ImportPanel(props: ImportPanelProps) {
 
   return (
     <aside aria-label="Imports" className="flex min-h-0 flex-col border-t border-slate-200 bg-slate-50/60 lg:border-l lg:border-t-0">
-      <div className="max-h-[38.5rem] min-h-[16rem] overflow-auto">
+      <div className="max-h-[calc(var(--graph-h)+2.5rem)] min-h-[16rem] overflow-auto">
         {analysis.status === "error" ? (
           <PanelMessage tone="error" title="Import analysis failed" onRetry={props.onRetry}>
             {analysis.message}
