@@ -36,6 +36,8 @@ Part of issue #10 (v2 release). Review date: 2026-12-01. Version reviewed: `main
 | 9 | Preview | Scrolling to the end of the code could carry on scrolling the page behind the dialog. | Low | **Fixed** (`2dbcbde`): `overscroll-contain`. |
 | 10 | Preview | "Preview file" was offered for binary assets (e.g. `favicon.ico`) where it could only say "can't be shown as text". | Low | **Fixed** (`2dbcbde`): hidden for known binary formats; the server still rejects them. |
 | 11 | Landing | An invalid URL submitted while a repository was loading seemed to be replaced by the earlier load. | — | **Not a bug.** The submit button and examples are disabled while a load is in progress, so the second submission never happened. With an idle form, the invalid-URL error shows correctly at both widths. No change made. |
+| 12 | Graph (found in the agent-assisted walkthrough) | Large graphs hid one or both sides on first view; on phones no neighbor names were visible. | High | **Fixed** (`c1f572a`); see `docs/V2_USABILITY_WALKTHROUGH.md`. |
+| 13 | File tree (walkthrough) | "Select a file to see its imports" stayed visible after a file was selected (below 1280 px). | Low | **Fixed** (`4917321`). |
 
 ### Checked and found acceptable
 

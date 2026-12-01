@@ -48,6 +48,8 @@ For v2, I would conduct another round of usability testing focused on whether us
 
 I would prioritize improvements that help users complete these tasks with less confusion, rather than simply adding more technical features.
 
+**Status (2026-12-01):** the v1 human test above shaped the v2 priorities, which shipped as "Where to start" (#5), explanations (#6), search (#7) and preview (#8). The second round of human testing hasn't happened yet; the protocol is in `docs/USER_TESTING_PROTOCOL.md`. In the meantime an agent-assisted walkthrough (an AI assistant, not a real user) is recorded in `docs/V2_USABILITY_WALKTHROUGH.md`.
+
 ## Long-Term Direction
 
 Future versions could expand dependency analysis to multiple levels, support additional languages, and improve monorepo support. However, the immediate priority is to make Repo Compass more useful and approachable for developers encountering an unfamiliar codebase.
